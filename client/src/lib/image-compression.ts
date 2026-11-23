@@ -1,5 +1,5 @@
 /** Upload budget for a fiber photo sent to the main server. */
-export const MAX_UPLOAD_IMAGE_BYTES = 1_000_000
+export const MAX_UPLOAD_IMAGE_BYTES = 50 * 1024 // 51,200 bytes (50 KB)
 
 /**
  * Tried in order until one fits the budget. The camera's 4512x3056 PNGs (~35 MB) come out of the
@@ -7,10 +7,11 @@ export const MAX_UPLOAD_IMAGE_BYTES = 1_000_000
  * only matter for unusually detailed frames.
  */
 const STEPS = [
-  { maxEdge: 2560, quality: 0.92 },
-  { maxEdge: 2560, quality: 0.85 },
-  { maxEdge: 2048, quality: 0.85 },
   { maxEdge: 1600, quality: 0.8 },
+  { maxEdge: 1280, quality: 0.8 },
+  { maxEdge: 1024, quality: 0.75 },
+  { maxEdge: 800, quality: 0.75 },
+  { maxEdge: 640, quality: 0.7 },
 ] as const
 
 function encodeJpeg(bitmap: ImageBitmap, maxEdge: number, quality: number): Promise<Blob | null> {
