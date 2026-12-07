@@ -59,6 +59,13 @@ export class OtdrService implements OnModuleDestroy {
   private readonly iorAt1625Command =
     'source:wavelength 1625; *wai; sense:fiber:ior?';
   private readonly initiateStateCommand = 'INITiate?';
+  /**
+   * Stops a running measurement on the Yokogawa OTDR, including real-time mode
+   * (started on the device or with `initiate:rtime`). `abort` has no reply, so
+   * `initiate?` is appended: it gives sendCommand a line to read and reports
+   * 0 once the OTDR is idle.
+   */
+  private readonly stopRealtimeCommand = 'abort; *wai; initiate?';
   private readonly bCursorCommand = 'sense:bcursor?';
   private readonly aCursorCommand = 'sense:acursor?';
   private readonly runStorageDir = join(
@@ -179,56 +186,58 @@ export class OtdrService implements OnModuleDestroy {
       };
     }
 
-    const metricsResult = await this.enqueueCommand(async () => {
-      const readyCheck = await this.waitUntilOtdrReady(timeoutMs);
-      if (testAt['1310']) {
-        const iorResponse1310 = await this.sendCommand(
-          this.iorAt1310Command,
+    const metricsResult = await this.enqueueCommand(() =>
+      this.withRealtimeStopped(timeoutMs, async () => {
+        const readyCheck = await this.waitUntilOtdrReady(timeoutMs);
+        if (testAt['1310']) {
+          const iorResponse1310 = await this.sendCommand(
+            this.iorAt1310Command,
+            timeoutMs,
+          );
+          const iorValue1310 = this.extractFirstNumber(iorResponse1310);
+          ior['1310'] = iorValue1310;
+        }
+        if (testAt['1550']) {
+          const iorResponse1550 = await this.sendCommand(
+            this.iorAt1550Command,
+            timeoutMs,
+          );
+          const iorValue1550 = this.extractFirstNumber(iorResponse1550);
+          ior['1550'] = iorValue1550;
+        }
+        if (testAt['1625']) {
+          const iorResponse1625 = await this.sendCommand(
+            this.iorAt1625Command,
+            timeoutMs,
+          );
+          const iorValue1625 = this.extractFirstNumber(iorResponse1625);
+          ior['1625'] = iorValue1625;
+        }
+
+        const bCursorResponse = await this.sendCommand(
+          this.bCursorCommand,
           timeoutMs,
         );
-        const iorValue1310 = this.extractFirstNumber(iorResponse1310);
-        ior['1310'] = iorValue1310;
-      }
-      if (testAt['1550']) {
-        const iorResponse1550 = await this.sendCommand(
-          this.iorAt1550Command,
+        const aCursorResponse = await this.sendCommand(
+          this.aCursorCommand,
           timeoutMs,
         );
-        const iorValue1550 = this.extractFirstNumber(iorResponse1550);
-        ior['1550'] = iorValue1550;
-      }
-      if (testAt['1625']) {
-        const iorResponse1625 = await this.sendCommand(
-          this.iorAt1625Command,
-          timeoutMs,
-        );
-        const iorValue1625 = this.extractFirstNumber(iorResponse1625);
-        ior['1625'] = iorValue1625;
-      }
 
-      const bCursorResponse = await this.sendCommand(
-        this.bCursorCommand,
-        timeoutMs,
-      );
-      const aCursorResponse = await this.sendCommand(
-        this.aCursorCommand,
-        timeoutMs,
-      );
+        const bCursor = this.extractFirstNumber(bCursorResponse);
+        const aCursor = this.extractFirstNumber(aCursorResponse);
+        // length in kilometers
+        const length =
+          aCursor !== null && bCursor !== null
+            ? Math.abs(bCursor - aCursor)
+            : null;
 
-      const bCursor = this.extractFirstNumber(bCursorResponse);
-      const aCursor = this.extractFirstNumber(aCursorResponse);
-      // length in kilometers
-      const length =
-        aCursor !== null && bCursor !== null
-          ? Math.abs(bCursor - aCursor)
-          : null;
-
-      return {
-        readiness: readyCheck,
-        ior: ior,
-        length: length,
-      };
-    });
+        return {
+          readiness: readyCheck,
+          ior: ior,
+          length: length,
+        };
+      }),
+    );
 
     return {
       message: 'Skippy metrics with image executed successfully.',
@@ -364,38 +373,40 @@ export class OtdrService implements OnModuleDestroy {
 
     await writeFile(imageFilePath, image.buffer);
 
-    const metricsResult = await this.enqueueCommand(async () => {
-      const readyCheck = await this.waitUntilOtdrReady(timeoutMs);
-      if (testAt['1310']) {
-        const lossResponse1310 = await this.sendCommand(
-          this.lossAt1310Command,
-          timeoutMs,
-        );
-        const lossValue1310 = this.extractFirstNumber(lossResponse1310);
-        loss['1310'] = lossValue1310;
-      }
-      if (testAt['1550']) {
-        const lossResponse1550 = await this.sendCommand(
-          this.lossAt1550Command,
-          timeoutMs,
-        );
-        const lossValue1550 = this.extractFirstNumber(lossResponse1550);
-        loss['1550'] = lossValue1550;
-      }
-      if (testAt['1625']) {
-        const lossResponse1625 = await this.sendCommand(
-          this.lossAt1625Command,
-          timeoutMs,
-        );
-        const lossValue1625 = this.extractFirstNumber(lossResponse1625);
-        loss['1625'] = lossValue1625;
-      }
+    const metricsResult = await this.enqueueCommand(() =>
+      this.withRealtimeStopped(timeoutMs, async () => {
+        const readyCheck = await this.waitUntilOtdrReady(timeoutMs);
+        if (testAt['1310']) {
+          const lossResponse1310 = await this.sendCommand(
+            this.lossAt1310Command,
+            timeoutMs,
+          );
+          const lossValue1310 = this.extractFirstNumber(lossResponse1310);
+          loss['1310'] = lossValue1310;
+        }
+        if (testAt['1550']) {
+          const lossResponse1550 = await this.sendCommand(
+            this.lossAt1550Command,
+            timeoutMs,
+          );
+          const lossValue1550 = this.extractFirstNumber(lossResponse1550);
+          loss['1550'] = lossValue1550;
+        }
+        if (testAt['1625']) {
+          const lossResponse1625 = await this.sendCommand(
+            this.lossAt1625Command,
+            timeoutMs,
+          );
+          const lossValue1625 = this.extractFirstNumber(lossResponse1625);
+          loss['1625'] = lossValue1625;
+        }
 
-      return {
-        readiness: readyCheck,
-        loss: loss,
-      };
-    });
+        return {
+          readiness: readyCheck,
+          loss: loss,
+        };
+      }),
+    );
 
     const colorPrediction = await this.predictIbrColor(image, cableType);
     const recordFileName = `${runId}.json`;
@@ -784,6 +795,49 @@ export class OtdrService implements OnModuleDestroy {
     );
 
     return run;
+  }
+
+  /**
+   * Runs a test with real-time mode off: stops it before the test starts and
+   * again once the test ends (also when it fails), so the OTDR is left idle.
+   * Call it inside enqueueCommand so no other command runs in between.
+   */
+  private async withRealtimeStopped<T>(
+    timeoutMs: number | undefined,
+    testFn: () => Promise<T>,
+  ): Promise<T> {
+    await this.stopRealtime(timeoutMs, 'before test');
+
+    try {
+      return await testFn();
+    } finally {
+      await this.stopRealtime(timeoutMs, 'after test');
+    }
+  }
+
+  /**
+   * Never throws: a failed stop is logged and the test goes on, and
+   * waitUntilOtdrReady still reports whether the OTDR became ready.
+   */
+  private async stopRealtime(timeoutMs: number | undefined, when: string) {
+    try {
+      const response = await this.sendCommand(
+        this.stopRealtimeCommand,
+        timeoutMs,
+      );
+
+      if (this.extractFirstNumber(response) !== 0) {
+        this.logger.warn(
+          `OTDR still busy after stopping real-time mode (${when}): ${response}`,
+        );
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Could not stop OTDR real-time mode (${when}): ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
   }
 
   private async waitUntilOtdrReady(timeoutMs?: number) {
