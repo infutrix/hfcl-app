@@ -58,6 +58,8 @@ import type { ColorPrediction, SkippyMetricsWithImageResponse } from "@/lib/type
 import Otdr from "@/lib/repositories/otdr.repository"
 import Notify from "@/lib/notification"
 import { compressForUpload } from "@/lib/image-compression"
+import { printSticker } from "@/lib/print-sticker"
+import { format } from "date-fns"
 import { cn } from "@/lib/utils"
 import { OK_NOT_OK, type BatchCablePhysicalParametersPayload } from "@/lib/types/cable"
 import { useSearchParams } from "react-router-dom"
@@ -315,6 +317,34 @@ export default function QaDashboard() {
   const handleDisconnect = async () => {
     await connectOtdr.mutateAsync({ connectionType: "disconnect", developerMode: import.meta.env.DEV })
     await refetchOtdrStatus()
+  }
+
+  const [isPrintingSticker, setIsPrintingSticker] = useState(false)
+
+  const handlePrintSticker = async () => {
+    if (!selectedBatch) return
+    setIsPrintingSticker(true)
+    try {
+      await printSticker({
+        batchId: selectedBatch.batch,
+        drumNumber: selectedBatch.drum_number,
+        customer: selectedBatch.customer?.name,
+        cableProfile: selectedCableProfile?.cable_profile_name,
+        fiberType,
+        sfgStage: sfgStages?.find((stage) => stage.id === parseInt(sfgStage))?.name,
+        otdrLengthKm: batchFiberTestingData?.batch_cable_profile.otdr_length_km,
+        status: cablePhysicalParameters?.status === "PASS" ? "PASS" : "PENDING",
+        operator: currentUser ? `${currentUser.first_name} ${currentUser.last_name}`.trim() : undefined,
+        remarks: cablePhysicalParameters?.remark,
+        printedAt: format(new Date(), "dd-MM-yyyy HH:mm"),
+      })
+    } catch (error) {
+      Notify.error(
+        error instanceof Error ? `Could not print the sticker: ${error.message}` : "Could not print the sticker."
+      )
+    } finally {
+      setIsPrintingSticker(false)
+    }
   }
 
   const logout = useLogout()
@@ -1556,8 +1586,13 @@ export default function QaDashboard() {
                   </AlertDialogFooter>
                 </AlertDialogContent>
               </AlertDialog>
-              <Button variant="secondary" disabled className="col-span-1 h-8 w-full text-xs">
-                Print Sticker <Printer />
+              <Button
+                variant="secondary"
+                onClick={handlePrintSticker}
+                disabled={!selectedBatch || isPrintingSticker}
+                className="col-span-1 h-8 w-full text-xs"
+              >
+                Print Sticker {isPrintingSticker ? <Loader2 className="animate-spin" /> : <Printer />}
               </Button>
             </div>
           </div>
