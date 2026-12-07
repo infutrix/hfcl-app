@@ -43,6 +43,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import type { ColorPrediction, SkippyMetricsWithImageResponse } from "@/lib/types/otdr"
 import Otdr from "@/lib/repositories/otdr.repository"
 import Notify from "@/lib/notification"
@@ -1507,23 +1518,44 @@ export default function QaDashboard() {
               </div>
             </div>
             <div className="grid grid-cols-2 items-center gap-2">
-              <Button
-                onClick={() =>
-                  saveBatchCablePhysicalParameters({
-                    ...cablePhysicalParameters,
-                    batch_cable_profile_id: batchCableProfileLinkId,
-                  })
-                }
-                disabled={
-                  isSaveBatchCablePhysicalParametersPending ||
-                  isBatchFiberTestingDataLoading ||
-                  !batchCableProfileLinkId
-                }
-                variant="default"
-                className="col-span-1 h-8 w-full text-xs"
-              >
-                Save Results <Save />
-              </Button>
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    disabled={
+                      isSaveBatchCablePhysicalParametersPending ||
+                      isBatchFiberTestingDataLoading ||
+                      !batchCableProfileLinkId
+                    }
+                    variant="default"
+                    className="col-span-1 h-8 w-full text-xs"
+                  >
+                    Save Results <Save />
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Save test results?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      The results for batch {selectedBatch?.batch ?? "-"} will be saved with status{" "}
+                      {cablePhysicalParameters?.status === "PASS" ? "PASS" : "PENDING"}. Check the values before you
+                      continue.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      onClick={() =>
+                        saveBatchCablePhysicalParameters({
+                          ...cablePhysicalParameters,
+                          batch_cable_profile_id: batchCableProfileLinkId,
+                        })
+                      }
+                    >
+                      Save
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
               <Button variant="secondary" disabled className="col-span-1 h-8 w-full text-xs">
                 Print Sticker <Printer />
               </Button>
