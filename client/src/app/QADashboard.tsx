@@ -421,7 +421,7 @@ export default function QaDashboard() {
           cable_profile_id: parseInt(cableProfile),
           customer_id: selectedBatch?.customer.id || 0,
           stage_id: parseInt(sfgStage),
-          drum_number: "D-001",
+          drum_number: selectedBatch?.drum_number ?? "",
           fiber_type: fiberType,
         })
         if (requestId === sessionLinkRequestRef.current) {
