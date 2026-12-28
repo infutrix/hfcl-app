@@ -389,6 +389,10 @@ export default function QaDashboard() {
     [otdr, sfgStage, batch, cableProfile, fiberType]
   )
 
+  // A batch has one session. Switching OTDR only records the new device on it (same session id), so
+  // the losses table stays on screen; it is hidden only while a newly picked batch's session opens.
+  const isOpeningSession = isSaveBatchCableProfileLinkPending && !batchCableProfileLinkId
+
   const isLossTestDisabled =
     otdrStatus?.state !== "connected" ||
     !checkIfAllSelected ||
@@ -927,128 +931,123 @@ export default function QaDashboard() {
                 : "Test"}{" "}
               <MonitorPlay />
             </Button>
-            {(isBatchFiberTestingDataLoading || isSaveBatchCableProfileLinkPending) && (
-              <Loader2 className="m-auto size-5 animate-spin" />
-            )}
+            {(isBatchFiberTestingDataLoading || isOpeningSession) && <Loader2 className="m-auto size-5 animate-spin" />}
 
-            {selectedFiltersFiberTestingData &&
-              !isSaveBatchCableProfileLinkPending &&
-              !isBatchFiberTestingDataLoading && (
-                <>
-                  <div className="grid grid-cols-1 gap-2">
+            {selectedFiltersFiberTestingData && !isOpeningSession && !isBatchFiberTestingDataLoading && (
+              <>
+                <div className="grid grid-cols-1 gap-2">
+                  <div className="pb-1">
+                    <ToggleGroup
+                      type="single"
+                      value={selectedFilters.attribute1_value}
+                      defaultValue={uniqueAttribute1_values?.[0]}
+                      className="flex-wrap"
+                      onValueChange={(value) => {
+                        if (!value) {
+                          return
+                        }
+                        setSelectedFilters((prev) => ({ ...prev, attribute1_value: value }))
+                      }}
+                    >
+                      {uniqueAttribute1_values?.map((value, id) => (
+                        <ToggleGroupItem variant={"outline"} key={id} value={value} aria-label={`Toggle ${value}`}>
+                          {value}
+                        </ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
+                  </div>
+                  <div className="h-0.5 w-full bg-muted-foreground"></div>
+                  {selectedCableProfile?.colorProfile.cable_type != "FLAT_RIBBON" && (
                     <div className="pb-1">
                       <ToggleGroup
                         type="single"
-                        value={selectedFilters.attribute1_value}
-                        defaultValue={uniqueAttribute1_values?.[0]}
                         className="flex-wrap"
+                        value={selectedFilters.attribute2_value}
+                        defaultValue={uniqueAttribute2_values?.[0]}
                         onValueChange={(value) => {
                           if (!value) {
                             return
                           }
-                          setSelectedFilters((prev) => ({ ...prev, attribute1_value: value }))
+                          setSelectedFilters((prev) => ({ ...prev, attribute2_value: value }))
                         }}
                       >
-                        {uniqueAttribute1_values?.map((value, id) => (
+                        {uniqueAttribute2_values?.map((value, id) => (
                           <ToggleGroupItem variant={"outline"} key={id} value={value} aria-label={`Toggle ${value}`}>
                             {value}
                           </ToggleGroupItem>
                         ))}
                       </ToggleGroup>
                     </div>
-                    <div className="h-0.5 w-full bg-muted-foreground"></div>
-                    {selectedCableProfile?.colorProfile.cable_type != "FLAT_RIBBON" && (
-                      <div className="pb-1">
-                        <ToggleGroup
-                          type="single"
-                          className="flex-wrap"
-                          value={selectedFilters.attribute2_value}
-                          defaultValue={uniqueAttribute2_values?.[0]}
-                          onValueChange={(value) => {
-                            if (!value) {
-                              return
-                            }
-                            setSelectedFilters((prev) => ({ ...prev, attribute2_value: value }))
-                          }}
-                        >
-                          {uniqueAttribute2_values?.map((value, id) => (
-                            <ToggleGroupItem variant={"outline"} key={id} value={value} aria-label={`Toggle ${value}`}>
-                              {value}
-                            </ToggleGroupItem>
-                          ))}
-                        </ToggleGroup>
-                      </div>
-                    )}
-                  </div>
-                  <div className="max-h-148 overflow-x-auto border border-muted-foreground ring-0">
-                    <Table className="border text-xs">
-                      <TableHeader>
-                        <TableRow className="sticky top-0 bg-blue-100 dark:bg-blue-950">
-                          {selectedFiltersFiberTestingData?.headers.map((header) => (
-                            <TableHead className="h-7 px-2 py-1 text-xs" key={header.key}>
-                              {header.label}
-                            </TableHead>
-                          ))}
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {selectedFiltersFiberTestingData?.rows.map((row, i) => (
-                          <TableRow
-                            key={i}
-                            ref={row.id === lastTestedFiberId ? lastTestedRowRef : undefined}
-                            className={cn(
-                              i % 2 === 0 ? "bg-blue-50 dark:bg-blue-950/50" : "",
-                              row.id === lastTestedFiberId &&
-                                "bg-emerald-100 outline-2 -outline-offset-1 outline-emerald-500 dark:bg-emerald-950/60"
-                            )}
-                          >
-                            <TableCell className="h-6 px-2 py-1 text-xs font-medium">
-                              {row.fiber_number}
-                              {row.id === lastTestedFiberId && (
-                                <Badge
-                                  variant="default"
-                                  className="ml-1.5 h-4 bg-emerald-600 px-1 text-[9px] leading-none hover:bg-emerald-600"
-                                >
-                                  Latest
-                                </Badge>
-                              )}
-                            </TableCell>
-
-                            <TableCell className="h-6 px-2 py-1 text-xs">{row.attribute1_value}</TableCell>
-
-                            <TableCell className="h-6 px-2 py-1 text-xs">{row.attribute2_value}</TableCell>
-
-                            {row?.attribute3_value && (
-                              <TableCell className="h-6 px-2 py-1 text-xs">{row?.attribute3_value}</TableCell>
-                            )}
-
-                            {row.fiber_wavelengths.map((wavelength, id) => {
-                              const status = readingStatus(wavelength, lossLimits)
-                              return (
-                                <TableCell className="h-6 px-2 py-1 text-xs" key={id}>
-                                  <Input
-                                    readOnly
-                                    aria-label={`${wavelength.wavelength_nm} nm loss, ${status.replace("_", " ")}`}
-                                    className={cn(
-                                      "h-6 px-2 py-1 text-xs",
-                                      status === "in_range" &&
-                                        "border border-emerald-600 bg-emerald-500/15 font-medium",
-                                      status === "out_of_range" &&
-                                        "border border-destructive bg-destructive/15 font-medium text-destructive"
-                                    )}
-                                    value={wavelength.measured_value}
-                                  />
-                                </TableCell>
-                              )
-                            })}
-                            <TableCell className="h-6 px-2 py-1 text-xs">{row.testing_counter}</TableCell>
-                          </TableRow>
+                  )}
+                </div>
+                <div className="max-h-148 overflow-x-auto border border-muted-foreground ring-0">
+                  <Table className="border text-xs">
+                    <TableHeader>
+                      <TableRow className="sticky top-0 bg-blue-100 dark:bg-blue-950">
+                        {selectedFiltersFiberTestingData?.headers.map((header) => (
+                          <TableHead className="h-7 px-2 py-1 text-xs" key={header.key}>
+                            {header.label}
+                          </TableHead>
                         ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </>
-              )}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {selectedFiltersFiberTestingData?.rows.map((row, i) => (
+                        <TableRow
+                          key={i}
+                          ref={row.id === lastTestedFiberId ? lastTestedRowRef : undefined}
+                          className={cn(
+                            i % 2 === 0 ? "bg-blue-50 dark:bg-blue-950/50" : "",
+                            row.id === lastTestedFiberId &&
+                              "bg-emerald-100 outline-2 -outline-offset-1 outline-emerald-500 dark:bg-emerald-950/60"
+                          )}
+                        >
+                          <TableCell className="h-6 px-2 py-1 text-xs font-medium">
+                            {row.fiber_number}
+                            {row.id === lastTestedFiberId && (
+                              <Badge
+                                variant="default"
+                                className="ml-1.5 h-4 bg-emerald-600 px-1 text-[9px] leading-none hover:bg-emerald-600"
+                              >
+                                Latest
+                              </Badge>
+                            )}
+                          </TableCell>
+
+                          <TableCell className="h-6 px-2 py-1 text-xs">{row.attribute1_value}</TableCell>
+
+                          <TableCell className="h-6 px-2 py-1 text-xs">{row.attribute2_value}</TableCell>
+
+                          {row?.attribute3_value && (
+                            <TableCell className="h-6 px-2 py-1 text-xs">{row?.attribute3_value}</TableCell>
+                          )}
+
+                          {row.fiber_wavelengths.map((wavelength, id) => {
+                            const status = readingStatus(wavelength, lossLimits)
+                            return (
+                              <TableCell className="h-6 px-2 py-1 text-xs" key={id}>
+                                <Input
+                                  readOnly
+                                  aria-label={`${wavelength.wavelength_nm} nm loss, ${status.replace("_", " ")}`}
+                                  className={cn(
+                                    "h-6 px-2 py-1 text-xs",
+                                    status === "in_range" && "border border-emerald-600 bg-emerald-500/15 font-medium",
+                                    status === "out_of_range" &&
+                                      "border border-destructive bg-destructive/15 font-medium text-destructive"
+                                  )}
+                                  value={wavelength.measured_value}
+                                />
+                              </TableCell>
+                            )
+                          })}
+                          <TableCell className="h-6 px-2 py-1 text-xs">{row.testing_counter}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
+            )}
             {cableProfile && (
               <>
                 <div className="grid grid-cols-7 items-center gap-2">

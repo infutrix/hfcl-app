@@ -6,6 +6,7 @@ import type {
   BatchCableProfileLinkResponse,
   BatchFiberTestingData,
   BatchSearchResponse,
+  BatchSearchScope,
   CableProfile,
   OperatorBatchesResponse,
   OperatorDashboardStats,
@@ -29,8 +30,18 @@ export default class Cable {
   }
 
   /** Active batches, newest first, a page at a time; q matches part of the batch number. */
-  static async searchBatches(params: { q?: string; page: number; limit: number }): Promise<BatchSearchResponse> {
+  static async searchBatches(params: {
+    q?: string
+    page: number
+    limit: number
+    scope: BatchSearchScope
+  }): Promise<BatchSearchResponse> {
     return await apiCms.get("/batches/search", { params: { ...params, q: params.q || undefined } })
+  }
+
+  /** Assigns the batch to the logged-in tester; no other tester can test it afterwards. */
+  static async pickBatch(id: number): Promise<Batch> {
+    return await apiCms.post(`/batches/${id}/pick`)
   }
 
   static async getBatch(id: number): Promise<Batch> {

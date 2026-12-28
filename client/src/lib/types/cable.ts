@@ -225,7 +225,13 @@ export type Batch = {
   status: boolean
   created_at: string
   modified_at: string
+  /** The tester who picked the batch up; only they can test it. Null until someone picks it up. */
+  assigned_to?: { id: number; first_name: string; last_name: string } | null
+  assigned_at?: string | null
 }
+
+/** mine: batches the tester picked up. available: set-up batches nobody has picked up yet. */
+export type BatchSearchScope = "mine" | "available"
 
 export type BatchSearchResponse = {
   items: Batch[]

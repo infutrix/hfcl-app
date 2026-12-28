@@ -5,23 +5,15 @@ import { Button } from "@/components/ui/button"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { useSearchBatches } from "@/hooks/use-cable"
+import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import type { Batch } from "@/lib/types/cable"
 import { cn } from "@/lib/utils"
 
 const SEARCH_DEBOUNCE_MS = 300
 
-function useDebouncedValue<T>(value: T, delayMs: number): T {
-  const [debounced, setDebounced] = useState(value)
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delayMs)
-    return () => clearTimeout(timer)
-  }, [value, delayMs])
-  return debounced
-}
-
 /**
- * Batch picker for testers: type part of the batch number (or scan it) to search. Shows the 10
- * newest batches first and loads 10 more each time the list is scrolled to the end.
+ * Picker for the batches the tester has picked up: type part of the batch number (or scan it) to
+ * search. Shows the 10 newest first and loads 10 more each time the list is scrolled to the end.
  */
 export function BatchCombobox({
   value,
@@ -90,9 +82,13 @@ export function BatchCombobox({
               <div className="py-6 text-center text-destructive">Could not load batches.</div>
             ) : (
               <>
-                <CommandEmpty>{query ? `No batch matches "${query}".` : "No batches yet."}</CommandEmpty>
+                <CommandEmpty>
+                  {query
+                    ? `None of your batches matches "${query}".`
+                    : "You have no batches yet. Pick one up on the dashboard."}
+                </CommandEmpty>
                 {batches.length > 0 && (
-                  <CommandGroup heading={query ? "Matching batches" : "Latest batches"}>
+                  <CommandGroup heading={query ? "Matching batches" : "Your batches"}>
                     {batches.map((batch) => (
                       <CommandItem
                         key={batch.id}
