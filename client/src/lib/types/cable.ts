@@ -202,7 +202,7 @@ export type Batch = {
     status: boolean
     created_at: string
     modified_at: string
-  }
+  } | null
   customer: {
     id: number
     name: string

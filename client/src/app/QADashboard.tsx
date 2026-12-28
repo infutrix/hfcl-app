@@ -693,7 +693,7 @@ export default function QaDashboard() {
           </div>
         </Card>
         <Card className="relative overflow-visible rounded-none border border-muted-foreground p-4 ring-0">
-          <h2 className="absolute -top-2 bg-background text-sm font-semibold">Cable Design Selection</h2>
+          <h2 className="absolute -top-2 bg-background text-sm font-semibold">Batch Details</h2>
           <div className="space-y-2">
             <div className="grid grid-cols-10 items-center gap-2">
               <label className="col-span-2 font-medium text-foreground">Batch / Drum No.</label>
@@ -708,19 +708,36 @@ export default function QaDashboard() {
                 />
               </div>
             </div>
+            {/* Everything below is preset by the admin on the batch; testers cannot change it. */}
+            <div className="grid grid-cols-10 items-center gap-2">
+              <label className="col-span-2 font-medium text-foreground">Plant</label>
+              <Input
+                readOnly
+                className="col-span-3"
+                value={selectedBatch?.plant?.plant_name ?? ""}
+                title={selectedBatch?.plant?.location}
+              />
+              <label className="col-span-2 font-medium text-foreground">Customer</label>
+              <Input
+                readOnly
+                className="col-span-3"
+                value={selectedBatch?.customer?.name ?? ""}
+                title={selectedBatch?.customer?.company_name}
+              />
+            </div>
             <div className="grid grid-cols-10 items-center gap-2">
               <label className="col-span-2 font-medium text-foreground">SFG Stage</label>
-              <Input readOnly className="col-span-8" value={selectedBatch?.sfg_stage?.name ?? ""} />
+              <Input readOnly className="col-span-3" value={selectedBatch?.sfg_stage?.name ?? ""} />
+              <label className="col-span-2 font-medium text-foreground">Fiber Type</label>
+              <Input readOnly className="col-span-3" value={fiberType} />
             </div>
             <div className="grid grid-cols-10 items-center gap-2">
               <label className="col-span-2 font-medium text-foreground">Cable Type</label>
-              <Input readOnly className="col-span-8" value={selectedBatch?.cable_type?.name ?? ""} />
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
+              <Input readOnly className="col-span-3" value={selectedBatch?.cable_type?.name ?? ""} />
               <label className="col-span-2 font-medium text-foreground">Profile</label>
               <Input
                 readOnly
-                className="col-span-8"
+                className="col-span-3"
                 value={
                   selectedBatch?.cable_profile
                     ? isCableProfilesPending
@@ -731,8 +748,18 @@ export default function QaDashboard() {
               />
             </div>
             <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-2 font-medium text-foreground">Fiber Type</label>
-              <Input readOnly className="col-span-8" value={fiberType} />
+              <label className="col-span-2 font-medium text-foreground">Created On</label>
+              <Input
+                readOnly
+                className="col-span-3"
+                value={selectedBatch?.created_at ? format(new Date(selectedBatch.created_at), "dd-MM-yyyy HH:mm") : ""}
+              />
+              <label className="col-span-2 font-medium text-foreground">Status</label>
+              <Input
+                readOnly
+                className="col-span-3"
+                value={selectedBatch ? (selectedBatch.status ? "Active" : "Inactive") : ""}
+              />
             </div>
             {missingBatchConfig.length > 0 && (
               <p className="text-xs text-destructive">
@@ -764,12 +791,6 @@ export default function QaDashboard() {
         <Card className="relative overflow-visible rounded-none border border-muted-foreground p-4 ring-0">
           <h2 className="absolute -top-2 bg-background text-sm font-semibold">Current Profile Under Progress</h2>
           <div className="space-y-2">
-            {selectedBatch && (
-              <div className="grid grid-cols-10 items-center gap-2">
-                <label className="col-span-2 font-medium text-foreground">Customer</label>
-                <Input readOnly className="col-span-8" value={selectedBatch.customer?.name ?? ""} />
-              </div>
-            )}
             <div className="grid grid-cols-10 items-center gap-2">
               {selectedCableProfile?.colorProfile.cable_type === "IBR" && (
                 <>
