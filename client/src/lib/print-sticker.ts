@@ -6,8 +6,8 @@ const STICKER_WIDTH_MM = 100
 const STICKER_HEIGHT_MM = 75
 
 export type StickerData = {
+  /** Batch number, which is also the drum number. */
   batchId: string
-  drumNumber?: string
   customer?: string
   cableProfile?: string
   fiberType?: string
@@ -48,8 +48,7 @@ function batchBarcodeSvg(batchId: string): string {
 /** Plain text so any phone or handheld scanner can read it without our app. */
 function qrText(data: StickerData): string {
   return [
-    `Batch: ${data.batchId}`,
-    data.drumNumber && `Drum: ${data.drumNumber}`,
+    `Batch / Drum No.: ${data.batchId}`,
     data.customer && `Customer: ${data.customer}`,
     data.cableProfile && `Cable Profile: ${data.cableProfile}`,
     data.fiberType && `Fiber Type: ${data.fiberType}`,
@@ -111,9 +110,8 @@ async function stickerHtml(data: StickerData): Promise<string> {
   </div>
   <div class="main">
     <div class="info">
-      <div class="batch">BATCH ID: ${escapeHtml(data.batchId)}</div>
+      <div class="batch">BATCH / DRUM NO: ${escapeHtml(data.batchId)}</div>
       <div class="barcode">${barcode}</div>
-      ${row("Drum No.", data.drumNumber)}
       ${row("Customer", data.customer)}
       ${row("Cable Profile", data.cableProfile)}
       ${row("Fiber / Stage", [data.fiberType, data.sfgStage].filter(Boolean).join(" / "))}

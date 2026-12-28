@@ -23,10 +23,9 @@ import {
   useRunSkippyMetricsWithUploadedImage,
 } from "@/hooks/use-otdr"
 import {
-  useGetAllBatches,
   useGetAllCableProfiles,
-  useGetAllSfgStages,
   useGetAllVerniers,
+  useGetBatch,
   useGetBatchFiberTestingData,
   useSaveBatchCablePhysicalParameters,
   useSaveBatchCableProfileLink,
@@ -63,24 +62,22 @@ import { format } from "date-fns"
 import { cn } from "@/lib/utils"
 import { OK_NOT_OK, type BatchCablePhysicalParametersPayload } from "@/lib/types/cable"
 import { useSearchParams } from "react-router-dom"
-import { FiberTypeSelect } from "@/components/fiber-type-select"
+import { useQueryClient } from "@tanstack/react-query"
+import { BatchCombobox } from "@/components/batch-combobox"
+import { buildLimits, isFiberPassed, readingStatus } from "@/lib/fiber-range"
 
 export default function QaDashboard() {
   // states
   const [searchParams, setSearchParams] = useSearchParams()
   const params_batch_id = searchParams.get("batch_id")
-  const params_sfg_stage_id = searchParams.get("sfg_stage_id")
-  const params_profile_id = searchParams.get("profile_id")
   const params_otdr_id = searchParams.get("otdr_id")
-  const params_fiber_type = searchParams.get("fiber_type")
 
   const [cablePhysicalParameters, setCablePhysicalParameters] =
     useState<Partial<BatchCablePhysicalParametersPayload> | null>(null)
   const [otdr, setOtdr] = useState(params_otdr_id || "")
-  const [sfgStage, setSfgStage] = useState(params_sfg_stage_id || "")
   const [batch, setBatch] = useState(params_batch_id || "")
-  const [cableProfile, setCableProfile] = useState(params_profile_id || "")
-  const [fiberType, setFiberType] = useState(params_fiber_type || "")
+  // Fiber number of a fiber that already passed and was tested again; its readings are kept.
+  const [alreadyTestedFiber, setAlreadyTestedFiber] = useState<number | null>(null)
   const [batchCableProfileLinkId, setBatchCableProfileLinkId] = useState<number | undefined>(undefined)
   const [selectedFilters, setSelectedFilters] = useState<{
     attribute1_value?: string
@@ -101,9 +98,22 @@ export default function QaDashboard() {
   // queries
   const { data: otdrDevices, isPending: isOtdrDevicesPending } = useGetAllOtdrDevices()
   const { data: verniers, isPending: isVerniersPending } = useGetAllVerniers()
-  const { data: batches, isPending: isBatchesPending } = useGetAllBatches()
-  const { data: sfgStages, isPending: isSfgStagesPending } = useGetAllSfgStages()
+  const queryClient = useQueryClient()
+  const { data: selectedBatch } = useGetBatch(batch ? parseInt(batch) : undefined)
   const { data: cableProfiles, isPending: isCableProfilesPending } = useGetAllCableProfiles()
+
+  // The admin presets SFG stage, cable profile, fiber type and customer on the batch; the tester
+  // only picks the batch, the OTDR device and the vernier.
+  const sfgStage = selectedBatch?.sfg_stage?.id.toString() ?? ""
+  const cableProfile = selectedBatch?.cable_profile?.id.toString() ?? ""
+  const fiberType = selectedBatch?.fiber_type ?? ""
+  const missingBatchConfig = selectedBatch
+    ? [
+        !selectedBatch.sfg_stage && "SFG stage",
+        !selectedBatch.cable_profile && "cable profile",
+        !selectedBatch.fiber_type && "fiber type",
+      ].filter(Boolean)
+    : []
   const { data: batchFiberTestingData, isLoading: isBatchFiberTestingDataLoading } = useGetBatchFiberTestingData(
     batchCableProfileLinkId ?? 0
   )
@@ -253,6 +263,12 @@ export default function QaDashboard() {
 
     setLastTestedFiberId(matchedRow?.id ?? null)
 
+    // A fiber that already passed at every wavelength is not tested again: keep its readings.
+    if (matchedRow && isFiberPassed(matchedRow.fiber_wavelengths, lossLimits)) {
+      setAlreadyTestedFiber(matchedRow.fiber_number)
+      return
+    }
+
     // Developer-mode runs without an attached image never saved one ("N/A ..."), so only warn for real captures.
     // The upload copy is compressed to under 1 MB; the full-size original stays in otdr-runs/.
     const capturedImage = !result.savedFiles.image.startsWith("N/A")
@@ -327,11 +343,10 @@ export default function QaDashboard() {
     try {
       await printSticker({
         batchId: selectedBatch.batch,
-        drumNumber: selectedBatch.drum_number,
         customer: selectedBatch.customer?.name,
         cableProfile: selectedCableProfile?.cable_profile_name,
         fiberType,
-        sfgStage: sfgStages?.find((stage) => stage.id === parseInt(sfgStage))?.name,
+        sfgStage: selectedBatch.sfg_stage?.name,
         otdrLengthKm: batchFiberTestingData?.batch_cable_profile.otdr_length_km,
         status: cablePhysicalParameters?.status === "PASS" ? "PASS" : "PENDING",
         operator: currentUser ? `${currentUser.first_name} ${currentUser.last_name}`.trim() : undefined,
@@ -351,7 +366,7 @@ export default function QaDashboard() {
 
   // derived states
   const selectedCableProfile = cableProfiles?.find((profile) => profile.id === parseInt(cableProfile))
-  const selectedBatch = batches?.find((b) => b.id === parseInt(batch))
+  const lossLimits = useMemo(() => buildLimits(selectedCableProfile?.wavelength_configs), [selectedCableProfile])
 
   const connectionBadgeVariant = useMemo(() => {
     if (!otdrStatus) {
@@ -373,6 +388,53 @@ export default function QaDashboard() {
     () => otdr && sfgStage && batch && cableProfile && fiberType,
     [otdr, sfgStage, batch, cableProfile, fiberType]
   )
+
+  const isLossTestDisabled =
+    otdrStatus?.state !== "connected" ||
+    !checkIfAllSelected ||
+    !batchCableProfileLinkId ||
+    runSkippyMetricsWithImage.isPending ||
+    runSkippyMetricsWithUploadedImage.isPending ||
+    saveBatchFiberTestingData.isPending ||
+    isBatchFiberTestingDataLoading ||
+    isSaveBatchCableProfileLinkPending
+
+  // Space presses the loss Test button, except while typing or while a dialog / dropdown is open.
+  // Listening in the capture phase stops Space from also activating whatever button has focus
+  // (for example OTDR Disconnect).
+  const lossTestShortcutRef = useRef({ disabled: true, run: () => {} })
+  useEffect(() => {
+    lossTestShortcutRef.current = { disabled: isLossTestDisabled, run: () => void handleStartTestingLosses() }
+  })
+  useEffect(() => {
+    const isSpaceShortcut = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return false
+      const target = e.target as HTMLElement | null
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return false
+      const overlayOpen = document.querySelector(
+        "[role='dialog'], [role='alertdialog'], [role='listbox'], [data-slot='popover-content']"
+      )
+      return !overlayOpen
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isSpaceShortcut(e)) return
+      e.preventDefault()
+      e.stopPropagation()
+      const shortcut = lossTestShortcutRef.current
+      if (!e.repeat && !shortcut.disabled) shortcut.run()
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (!isSpaceShortcut(e)) return
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    window.addEventListener("keydown", onKeyDown, true)
+    window.addEventListener("keyup", onKeyUp, true)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true)
+      window.removeEventListener("keyup", onKeyUp, true)
+    }
+  }, [])
 
   const attribute1HeaderLabel =
     batchFiberTestingData?.headers.find((h) => h.key === "attribute1_value")?.label || "Attribute 1"
@@ -419,9 +481,8 @@ export default function QaDashboard() {
           batch_id: parseInt(batch),
           otdr_device_id: parseInt(otdr),
           cable_profile_id: parseInt(cableProfile),
-          customer_id: selectedBatch?.customer.id || 0,
+          customer_id: selectedBatch?.customer?.id,
           stage_id: parseInt(sfgStage),
-          drum_number: selectedBatch?.drum_number ?? "",
           fiber_type: fiberType,
         })
         if (requestId === sessionLinkRequestRef.current) {
@@ -561,14 +622,8 @@ export default function QaDashboard() {
   }, [batchFiberTestingData])
 
   useEffect(() => {
-    setSearchParams({
-      batch_id: batch,
-      sfg_stage_id: sfgStage,
-      profile_id: cableProfile,
-      otdr_id: otdr,
-      fiber_type: fiberType,
-    })
-  }, [otdr, sfgStage, cableProfile, batch, fiberType])
+    setSearchParams({ batch_id: batch, otdr_id: otdr })
+  }, [otdr, batch])
 
   return (
     <div className="grid grid-cols-12 gap-2 px-2 py-4">
@@ -641,71 +696,50 @@ export default function QaDashboard() {
           <h2 className="absolute -top-2 bg-background text-sm font-semibold">Cable Design Selection</h2>
           <div className="space-y-2">
             <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-2 font-medium text-foreground">Batch</label>
+              <label className="col-span-2 font-medium text-foreground">Batch / Drum No.</label>
               <div className="col-span-8">
-                <Select value={batch} onValueChange={setBatch}>
-                  <SelectTrigger disabled={isBatchesPending} className="w-full">
-                    <SelectValue placeholder="Select Batch" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectLabel>Batches</SelectLabel>
-                      {batches?.map((batch, id) => (
-                        <SelectItem key={id} value={batch.id.toString()}>
-                          {batch.batch}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
+                <BatchCombobox
+                  value={selectedBatch}
+                  onSelect={(picked) => {
+                    queryClient.setQueryData(["batches", picked.id], picked)
+                    setBatchCableProfileLinkId(undefined)
+                    setBatch(picked.id.toString())
+                  }}
+                />
               </div>
             </div>
             <div className="grid grid-cols-10 items-center gap-2">
               <label className="col-span-2 font-medium text-foreground">SFG Stage</label>
-              <div className="col-span-8">
-                <Select value={sfgStage} onValueChange={setSfgStage}>
-                  <SelectTrigger disabled={isSfgStagesPending} className="w-full">
-                    <SelectValue placeholder="Select SFG Stage" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectLabel>SFG Stages</SelectLabel>
-                      {sfgStages?.map((stage, id) => (
-                        <SelectItem key={id} value={stage.id.toString()}>
-                          {stage.name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
+              <Input readOnly className="col-span-8" value={selectedBatch?.sfg_stage?.name ?? ""} />
+            </div>
+            <div className="grid grid-cols-10 items-center gap-2">
+              <label className="col-span-2 font-medium text-foreground">Cable Type</label>
+              <Input readOnly className="col-span-8" value={selectedBatch?.cable_type?.name ?? ""} />
             </div>
             <div className="grid grid-cols-10 items-center gap-2">
               <label className="col-span-2 font-medium text-foreground">Profile</label>
-              <div className="col-span-8">
-                <Select value={cableProfile} onValueChange={setCableProfile}>
-                  <SelectTrigger disabled={isCableProfilesPending} className="w-full">
-                    <SelectValue placeholder="Select Cable Profile" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectLabel>Cable Profiles</SelectLabel>
-                      {cableProfiles?.map((profile, id) => (
-                        <SelectItem key={id} value={profile.id.toString()}>
-                          {profile.cable_profile_name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
+              <Input
+                readOnly
+                className="col-span-8"
+                value={
+                  selectedBatch?.cable_profile
+                    ? isCableProfilesPending
+                      ? "Loading..."
+                      : (selectedCableProfile?.cable_profile_name ?? selectedBatch.cable_profile.cable_profile_name)
+                    : ""
+                }
+              />
             </div>
             <div className="grid grid-cols-10 items-center gap-2">
               <label className="col-span-2 font-medium text-foreground">Fiber Type</label>
-              <div className="col-span-8">
-                <FiberTypeSelect value={fiberType} onChange={setFiberType} />
-              </div>
+              <Input readOnly className="col-span-8" value={fiberType} />
             </div>
+            {missingBatchConfig.length > 0 && (
+              <p className="text-xs text-destructive">
+                This batch has no {missingBatchConfig.join(", ")} set. Ask an admin to complete the batch before
+                testing.
+              </p>
+            )}
             {/* <div className="grid grid-cols-10 items-center gap-2">
               <label className="col-span-2 font-medium text-foreground">
                 Color/Coding
@@ -733,7 +767,7 @@ export default function QaDashboard() {
             {selectedBatch && (
               <div className="grid grid-cols-10 items-center gap-2">
                 <label className="col-span-2 font-medium text-foreground">Customer</label>
-                <Input readOnly className="col-span-8" value={selectedBatch?.customer.name} />
+                <Input readOnly className="col-span-8" value={selectedBatch.customer?.name ?? ""} />
               </div>
             )}
             <div className="grid grid-cols-10 items-center gap-2">
@@ -863,15 +897,8 @@ export default function QaDashboard() {
             )}
             <Button
               onClick={handleStartTestingLosses}
-              disabled={
-                otdrStatus?.state !== "connected" ||
-                !checkIfAllSelected ||
-                runSkippyMetricsWithImage.isPending ||
-                runSkippyMetricsWithUploadedImage.isPending ||
-                isBatchFiberTestingDataLoading ||
-                isSaveBatchCableProfileLinkPending ||
-                isBatchFiberTestingDataLoading
-              }
+              disabled={isLossTestDisabled}
+              title="Shortcut: Space"
               className="h-8 w-full text-xs"
             >
               {runSkippyMetricsWithImage.isPending || runSkippyMetricsWithUploadedImage.isPending
@@ -974,11 +1001,25 @@ export default function QaDashboard() {
                               <TableCell className="h-6 px-2 py-1 text-xs">{row?.attribute3_value}</TableCell>
                             )}
 
-                            {row.fiber_wavelengths.map((wavelength, id) => (
-                              <TableCell className="h-6 px-2 py-1 text-xs" key={id}>
-                                <Input readOnly className="h-6 px-2 py-1 text-xs" value={wavelength.measured_value} />
-                              </TableCell>
-                            ))}
+                            {row.fiber_wavelengths.map((wavelength, id) => {
+                              const status = readingStatus(wavelength, lossLimits)
+                              return (
+                                <TableCell className="h-6 px-2 py-1 text-xs" key={id}>
+                                  <Input
+                                    readOnly
+                                    aria-label={`${wavelength.wavelength_nm} nm loss, ${status.replace("_", " ")}`}
+                                    className={cn(
+                                      "h-6 px-2 py-1 text-xs",
+                                      status === "in_range" &&
+                                        "border border-emerald-600 bg-emerald-500/15 font-medium",
+                                      status === "out_of_range" &&
+                                        "border border-destructive bg-destructive/15 font-medium text-destructive"
+                                    )}
+                                    value={wavelength.measured_value}
+                                  />
+                                </TableCell>
+                              )
+                            })}
                             <TableCell className="h-6 px-2 py-1 text-xs">{row.testing_counter}</TableCell>
                           </TableRow>
                         ))}
@@ -1598,6 +1639,26 @@ export default function QaDashboard() {
           </div>
         </Card>
       </div>
+
+      <AlertDialog
+        open={alreadyTestedFiber !== null}
+        onOpenChange={(open) => {
+          if (!open) setAlreadyTestedFiber(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Fiber already tested.</AlertDialogTitle>
+            <AlertDialogDescription>
+              Fiber {alreadyTestedFiber} is already in range at every wavelength, so it cannot be tested again. Its
+              saved readings were not changed. Move on to the next fiber.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction>OK</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Dialog
         open={!!pendingFiberTest}

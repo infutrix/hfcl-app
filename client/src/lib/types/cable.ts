@@ -2,9 +2,8 @@ export type BatchCableProfileLinkPayload = {
   batch_id: number
   otdr_device_id: number
   cable_profile_id: number
-  customer_id: number
+  customer_id?: number
   stage_id: number
-  drum_number: string
   fiber_type: string
 }
 
@@ -79,7 +78,6 @@ export type OperatorBatchesResponse = {
       updated_at: string
     }
     batch: string
-    drum_number: string
     fiber_type: string
     status: boolean
     created_at: string
@@ -188,7 +186,6 @@ export type OperatorBatchesResponse = {
     modified_at: string
   }>
   physical_params: null
-  drum_number: string
   fiber_type: string
   status: 0 | 1 | 2
   deleted: boolean
@@ -217,13 +214,25 @@ export type Batch = {
     deleted: boolean
     created_at: string
     updated_at: string
-  }
+  } | null
+  /** Preset by the admin; the tester cannot change these. Null on batches made before presets. */
+  sfg_stage: { id: number; name: string } | null
+  cable_type: { id: number; name: string } | null
+  cable_profile: { id: number; cable_profile_name: string } | null
+  /** Batch number, which is also the drum number. */
   batch: string
-  drum_number: string
   fiber_type: string
   status: boolean
   created_at: string
   modified_at: string
+}
+
+export type BatchSearchResponse = {
+  items: Batch[]
+  total: number
+  page: number
+  limit: number
+  has_more: boolean
 }
 
 export type SfgStage = {

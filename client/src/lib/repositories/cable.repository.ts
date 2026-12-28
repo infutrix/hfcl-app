@@ -5,6 +5,7 @@ import type {
   BatchCableProfileLinkPayload,
   BatchCableProfileLinkResponse,
   BatchFiberTestingData,
+  BatchSearchResponse,
   CableProfile,
   OperatorBatchesResponse,
   OperatorDashboardStats,
@@ -25,6 +26,15 @@ export default class Cable {
 
   static async getAllBatches(): Promise<Batch[]> {
     return await apiCms.get("/batches")
+  }
+
+  /** Active batches, newest first, a page at a time; q matches part of the batch number. */
+  static async searchBatches(params: { q?: string; page: number; limit: number }): Promise<BatchSearchResponse> {
+    return await apiCms.get("/batches/search", { params: { ...params, q: params.q || undefined } })
+  }
+
+  static async getBatch(id: number): Promise<Batch> {
+    return await apiCms.get(`/batches/${id}`)
   }
 
   static async getAllSfgStages(): Promise<SfgStage[]> {

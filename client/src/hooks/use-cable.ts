@@ -5,6 +5,7 @@ import type {
   BatchCableProfileLinkPayload,
   BatchCableProfileLinkResponse,
   BatchFiberTestingData,
+  BatchSearchResponse,
   CableProfile,
   OperatorBatchesResponse,
   OperatorDashboardStats,
@@ -14,7 +15,7 @@ import type {
   VernierResponse,
 } from "@/lib/types/cable"
 import type { ApiErrorResponse } from "@/lib/types/common"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query"
 
 export const useGetOperatorDashboardStats = () => {
   return useQuery<OperatorDashboardStats, ApiErrorResponse>({
@@ -35,6 +36,29 @@ export const useGetAllBatches = () => {
     queryFn: Cable.getAllBatches,
     queryKey: ["batches"],
     refetchOnMount: false,
+    refetchOnWindowFocus: false,
+  })
+}
+
+export const BATCH_SEARCH_PAGE_SIZE = 10
+
+/** Batch picker: first 10 newest batches, then the next 10 each time the list is scrolled to the end. */
+export const useSearchBatches = (q: string, enabled: boolean) => {
+  return useInfiniteQuery<BatchSearchResponse, ApiErrorResponse, InfiniteData<BatchSearchResponse>, string[], number>({
+    queryKey: ["batches", "search", q],
+    queryFn: ({ pageParam }) => Cable.searchBatches({ q, page: pageParam, limit: BATCH_SEARCH_PAGE_SIZE }),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.has_more ? last.page + 1 : undefined),
+    enabled,
+    staleTime: 30 * 1000,
+  })
+}
+
+export const useGetBatch = (id: number | undefined) => {
+  return useQuery<Batch, ApiErrorResponse>({
+    queryKey: ["batches", id],
+    queryFn: () => Cable.getBatch(id as number),
+    enabled: !!id,
     refetchOnWindowFocus: false,
   })
 }

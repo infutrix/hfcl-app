@@ -128,7 +128,8 @@ export default function BatchesDashboard() {
                         <Link
                           to={{
                             pathname: "/qa-dashboard",
-                            search: `?batch_id=${batch.batch.id}&sfg_stage_id=${batch.sfg_stage.id}&profile_id=${batch.cable_profile.id}&otdr_id=${batch.otdr_device.id}`,
+                            // Stage, profile and fiber type come from the batch itself.
+                            search: `?batch_id=${batch.batch?.id ?? ""}&otdr_id=${batch.otdr_device?.id ?? ""}`,
                           }}
                         >
                           <Button size="sm">

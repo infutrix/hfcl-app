@@ -89,6 +89,24 @@ async function main() {
     console.warn('server/.env was not found; discovery secrets will not be embedded.');
   }
 
+  // The camera capture server (PyInstaller exe from hfcl-camera-capture) is
+  // embedded too; sea-entry extracts and starts it next to the testing app.
+  if (process.argv.includes('--no-camera')) {
+    console.warn('--no-camera: building without the camera server.');
+  } else {
+    const cameraExe =
+      process.env.HFCL_CAMERA_EXE ||
+      path.join(root, '..', 'hfcl-camera-capture', 'dist', 'camera-api.exe');
+    if (!fs.existsSync(cameraExe)) {
+      throw new Error(
+        `Camera server not found at ${cameraExe}. Build it first with ` +
+          'hfcl-camera-capture\\build.bat, set HFCL_CAMERA_EXE, or pass --no-camera.',
+      );
+    }
+    console.log(`Embedding camera server: ${cameraExe}`);
+    assets['bin/camera-api.exe'] = cameraExe;
+  }
+
   const config = {
     main: path.join(work, 'application.cjs'),
     output,

@@ -1,5 +1,6 @@
 'use strict';
 
+const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -51,8 +52,59 @@ function extractFrontend() {
   return root;
 }
 
+/**
+ * Starts the embedded camera capture server (camera-api.exe) in this console
+ * window. It is extracted once per version to %LOCALAPPDATA%\HFCL\camera-api.
+ * Set HFCL_START_CAMERA=false (server .env or environment) to skip it on PCs
+ * without a camera. If a camera server is already running, the new copy sees
+ * it on its port and exits on its own.
+ */
+function startCameraServer() {
+  const assetName = 'bin/camera-api.exe';
+  if (!getAssetKeys().includes(assetName)) return;
+  if (/^(0|false|no|off)$/i.test(process.env.HFCL_START_CAMERA || '')) {
+    console.log('Camera server disabled (HFCL_START_CAMERA).');
+    return;
+  }
+
+  const bytes = Buffer.from(getAsset(assetName));
+  const version = crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+  const directory = path.join(
+    process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'),
+    'HFCL',
+    'camera-api',
+    version,
+  );
+  const executable = path.join(directory, 'camera-api.exe');
+
+  if (!fs.existsSync(executable) || fs.statSync(executable).size !== bytes.length) {
+    fs.mkdirSync(directory, { recursive: true });
+    const temporary = `${executable}.${process.pid}.tmp`;
+    fs.writeFileSync(temporary, bytes);
+    fs.renameSync(temporary, executable);
+  }
+
+  const camera = spawn(executable, [], { stdio: 'inherit', env: process.env });
+  camera.on('error', (error) => {
+    console.error('Camera server could not start:', error.message);
+  });
+  camera.on('exit', (code) => {
+    if (code) console.error(`Camera server stopped with exit code ${code}.`);
+  });
+  // Don't keep this process alive just for the camera; stop it when we exit.
+  camera.unref();
+  process.on('exit', () => {
+    if (camera.exitCode === null) camera.kill();
+  });
+}
+
 async function start() {
   loadEmbeddedEnvironment();
+  try {
+    startCameraServer();
+  } catch (error) {
+    console.error('Camera server could not start:', error);
+  }
   const frontendDir = extractFrontend();
   process.env.HFCL_FRONTEND_DIR = frontendDir;
   process.env.HFCL_RUNTIME_DATA_DIR = path.dirname(frontendDir);
