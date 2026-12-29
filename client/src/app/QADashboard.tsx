@@ -1082,11 +1082,9 @@ export default function QaDashboard() {
                   </Button>
                 )}
               </div>
-              {testMode === "AI" && batchFiberTestingData && appliedGroupLabel && (
+              {testMode === "AI" && batchFiberTestingData && appliedGroupLabel && appliedGroup.state !== "fresh" && (
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   {appliedGroup.state === "locked" && <Lock className="size-3" />}
-                  {appliedGroup.state === "fresh" &&
-                    `The first test applies the group the AI reads (now showing ${appliedGroupLabel}).`}
                   {appliedGroup.state === "locked" &&
                     `Locked to ${appliedGroupLabel}: ${appliedGroup.tested} of ${appliedGroup.total} fibers tested. The group can change once all are tested.`}
                   {appliedGroup.state === "complete" &&
