@@ -208,10 +208,8 @@ export function BatchSetup({ batch, currentUserId, onOpen, onProfileChanged }: P
       )}
 
       <div className="grid grid-cols-10 items-center gap-2">
-        <label className="col-span-2 font-medium text-foreground">Plant</label>
-        <Input readOnly className="col-span-3" value={batch?.plant?.plant_name ?? ""} title={batch?.plant?.location} />
         <label className="col-span-2 font-medium text-foreground">Customer</label>
-        <div className="col-span-3">
+        <div className="col-span-8">
           <CustomerCombobox
             customers={activeCustomers}
             value={batch?.customer}
