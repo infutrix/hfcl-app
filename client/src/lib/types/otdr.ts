@@ -32,6 +32,8 @@ export type SkippyCommandResponse = {
 export type RunSkippyMetricsWithImageInput = {
   timeoutMs?: number
   developerMode?: boolean
+  /** Manual mode: record losses and the photo, no AI colour prediction. */
+  skipPrediction?: boolean
   cableType: CableType
   testAt: {
     "1310"?: boolean
@@ -43,6 +45,7 @@ export type RunSkippyMetricsWithImageInput = {
 export type RunSkippyMetricsWithUploadedImageInput = {
   image: File
   timeoutMs?: number
+  skipPrediction?: boolean
   cableType: CableType
   testAt: {
     "1310"?: boolean

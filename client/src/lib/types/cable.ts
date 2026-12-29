@@ -366,7 +366,7 @@ type Header = {
   label: string
 }
 
-type FiberWavelength = {
+export type FiberWavelength = {
   wavelength_nm: string
   measured_value: string
 }
@@ -374,7 +374,7 @@ type FiberWavelength = {
 type BaseFiberRow = {
   id: number
   fiber_number: number
-  testing_counter: 0
+  testing_counter: number
 
   attribute1_name: string
   attribute1_value: string
@@ -449,7 +449,8 @@ export type VernierResponse = {
 
 export type SaveBatchFiberTestingDataPayload = {
   fiber_wavelengths: FiberWavelength[]
-  ai_response: string
+  /** Left out for manual tests and edits, which have no AI reading. */
+  ai_response?: string
   fibre_id: number
   /** Fiber photo the AI judged; stored with this test on the main server. */
   image?: Blob | null

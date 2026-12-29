@@ -46,6 +46,9 @@ export default class Otdr {
     if (data.timeoutMs !== undefined) {
       formData.append("timeoutMs", String(data.timeoutMs))
     }
+    if (data.skipPrediction) {
+      formData.append("skipPrediction", "true")
+    }
     return await api.post("/otdr/commands/skippy/metrics-with-image/upload", formData)
   }
 

@@ -99,7 +99,7 @@ export default class Cable {
     }
     const formData = new FormData()
     formData.append("fiber_wavelengths", JSON.stringify(payload.fiber_wavelengths))
-    formData.append("ai_response", payload.ai_response)
+    if (payload.ai_response) formData.append("ai_response", payload.ai_response)
     formData.append("image", image, `fiber-${fibre_id}.${image.type.split("/")[1] || "jpg"}`)
     await apiCms.put(`/batch-fiber-testing/${fibre_id}`, formData)
   }

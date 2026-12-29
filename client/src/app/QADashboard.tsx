@@ -12,7 +12,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { ArrowLeft, EthernetPort, Loader2, LogOut, MonitorPlay, Printer, Save } from "lucide-react"
+import {
+  ArrowLeft,
+  EthernetPort,
+  ImageIcon,
+  Loader2,
+  Lock,
+  LogOut,
+  MonitorPlay,
+  Pencil,
+  Printer,
+  Save,
+} from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import {
   useConnectOtdr,
@@ -60,7 +71,14 @@ import { compressForUpload } from "@/lib/image-compression"
 import { printSticker } from "@/lib/print-sticker"
 import { format } from "date-fns"
 import { cn } from "@/lib/utils"
-import { OK_NOT_OK, type BatchCablePhysicalParametersPayload } from "@/lib/types/cable"
+import { OK_NOT_OK, type BatchCablePhysicalParametersPayload, type FiberWavelength } from "@/lib/types/cable"
+import {
+  readAppliedFilter,
+  readTestMode,
+  writeAppliedFilter,
+  writeTestMode,
+  type TestMode,
+} from "@/lib/qa-preferences"
 import { useSearchParams } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
 import { BatchSetup } from "@/components/batch-setup"
@@ -87,8 +105,21 @@ export default function QaDashboard() {
   const [lastTestedFiberId, setLastTestedFiberId] = useState<number | null>(null)
   const lastTestedRowRef = useRef<HTMLTableRowElement | null>(null)
   const sessionLinkRequestRef = useRef(0)
+  // AI mode: the AI reads which fiber was tested. Manual mode: the tester picks the fiber in the table.
+  const [testMode, setTestMode] = useState<TestMode>("AI")
+  const [selectedFiberId, setSelectedFiberId] = useState<number | null>(null)
+  const [editingFiber, setEditingFiber] = useState<{
+    id: number
+    fiber_number: number
+    values: Record<string, string>
+  } | null>(null)
+  // Latest captured photo: compressed copy for the preview box, original for the full view.
+  const [capturedImage, setCapturedImage] = useState<{ previewUrl: string; fullUrl: string } | null>(null)
+  const [isImageOpen, setIsImageOpen] = useState(false)
+  const switchToDetectedRef = useRef<HTMLButtonElement | null>(null)
   const [pendingFiberTest, setPendingFiberTest] = useState<{
     result: SkippyMetricsWithImageResponse
+    image: Blob | null
     currentAttribute1?: string
     currentAttribute2?: string
     detectedAttribute1?: string
@@ -175,7 +206,7 @@ export default function QaDashboard() {
     })
   }
 
-  const handleStartTestingLosses = async () => {
+  const runOtdrLossTest = async (skipPrediction: boolean) => {
     const testAt = {
       "1310": !!selectedCableProfile?.wavelength_configs.find((w) => w.wavelength === 1310),
       "1550": !!selectedCableProfile?.wavelength_configs.find((w) => w.wavelength === 1550),
@@ -185,27 +216,78 @@ export default function QaDashboard() {
 
     // In development there's no camera server, so an attached image (sent to the
     // real AI prediction server) is used in place of the hardcoded dummy response.
-    const result =
-      import.meta.env.DEV && devTestImage
-        ? await runSkippyMetricsWithUploadedImage.mutateAsync({
-            image: devTestImage,
-            timeoutMs: 10000,
-            testAt,
-            cableType,
-          })
-        : await runSkippyMetricsWithImage.mutateAsync({
-            timeoutMs: 10000,
-            testAt,
-            developerMode: import.meta.env.DEV,
-            cableType,
-          })
+    return import.meta.env.DEV && devTestImage
+      ? await runSkippyMetricsWithUploadedImage.mutateAsync({
+          image: devTestImage,
+          timeoutMs: 10000,
+          testAt,
+          cableType,
+          skipPrediction,
+        })
+      : await runSkippyMetricsWithImage.mutateAsync({
+          timeoutMs: 10000,
+          testAt,
+          developerMode: import.meta.env.DEV,
+          cableType,
+          skipPrediction,
+        })
+  }
+
+  /**
+   * Loads the photo saved for this run: shows it in the preview box and returns the compressed
+   * copy that is uploaded with the test (null when the run kept no photo or it failed).
+   */
+  const prepareRunImage = async (result: SkippyMetricsWithImageResponse): Promise<Blob | null> => {
+    // Developer-mode runs without an attached image never saved one ("N/A ..."), so only warn for real captures.
+    if (result.savedFiles.image.startsWith("N/A")) return null
+    try {
+      const full = await Otdr.getRunImage(result.runId)
+      // The upload copy is compressed to under 50 KB; the full-size original stays in otdr-runs/.
+      const compressed = await compressForUpload(full)
+      setCapturedImage({ previewUrl: URL.createObjectURL(compressed), fullUrl: URL.createObjectURL(full) })
+      return compressed
+    } catch {
+      Notify.warning("Fiber photo could not be prepared; the test is saved without it.")
+      return null
+    }
+  }
+
+  /** OTDR loss readings in the shape the main server stores; wavelengths not measured are left out. */
+  const lossReadings = (loss: SkippyMetricsWithImageResponse["loss"]) =>
+    (["1310", "1550", "1625"] as const)
+      .filter((nm) => loss[nm] != null)
+      .map((nm) => ({ wavelength_nm: nm, measured_value: String(loss[nm]) }))
+
+  const handleStartTestingLosses = async () => {
+    if (testMode === "MANUAL") {
+      await handleManualLossTest()
+      return
+    }
+
+    const groupState = appliedGroup.state
+    const result = await runOtdrLossTest(false)
+    const image = await prepareRunImage(result)
 
     // attribute2 only forms a "locked group" (alongside attribute1) for cable types with
-    // three levels (Strand>Ribbon>Fiber, Type>Tube>Fiber) — for FLAT_RIBBON (Ribbon>Fiber)
+    // three levels (Strand>Ribbon>Fiber, Type>Tube>Fiber) - for FLAT_RIBBON (Ribbon>Fiber)
     // attribute2 *is* the per-shot fiber identity, so it's never locked/compared.
     const detectedAttribute1 = getAttribute1Value(result.colorPrediction)
     const detectedAttribute2 =
       result.colorPrediction.cableType === "FLAT_RIBBON" ? undefined : getAttribute2Value(result.colorPrediction)
+
+    // The AI reads the group best on the first fiber of a group, so:
+    // - fresh group (nothing tested in the applied filter yet): apply the detected group, no popup;
+    // - locked group (some but not all fibers tested): stay on it whatever the AI reads, no popup;
+    // - complete group (every fiber tested): offer to switch when the AI reads another group.
+    if (groupState === "fresh") {
+      await finalizeFiberTest(
+        result,
+        image,
+        detectedAttribute1 ?? selectedFilters.attribute1_value,
+        detectedAttribute2 ?? selectedFilters.attribute2_value
+      )
+      return
+    }
 
     const attribute1Changed =
       !!selectedFilters.attribute1_value &&
@@ -216,9 +298,10 @@ export default function QaDashboard() {
       !!detectedAttribute2 &&
       detectedAttribute2 !== selectedFilters.attribute2_value
 
-    if (attribute1Changed || attribute2Changed) {
+    if (groupState === "complete" && (attribute1Changed || attribute2Changed)) {
       setPendingFiberTest({
         result,
+        image,
         currentAttribute1: selectedFilters.attribute1_value,
         currentAttribute2: selectedFilters.attribute2_value,
         detectedAttribute1,
@@ -229,23 +312,56 @@ export default function QaDashboard() {
 
     await finalizeFiberTest(
       result,
+      image,
       selectedFilters.attribute1_value ?? detectedAttribute1,
       selectedFilters.attribute2_value ?? detectedAttribute2
     )
   }
 
-  // Persists a fiber test reading against the confirmed attribute1/attribute2 group —
-  // "confirmed" meaning either it matched what was already selected, or the user chose
-  // it from the mismatch popup — never the raw per-shot AI detection unchecked.
+  /** Manual mode: the tester picked the fiber in the table; the OTDR readings are saved to it. */
+  const handleManualLossTest = async () => {
+    const fiber = batchFiberTestingData?.rows.find((row) => row.id === selectedFiberId)
+    if (!fiber) {
+      Notify.warning("Pick the fiber to test in the table first.")
+      return
+    }
+
+    const result = await runOtdrLossTest(true)
+    const image = await prepareRunImage(result)
+    await saveBatchFiberTestingData.mutateAsync({
+      fibre_id: fiber.id,
+      image,
+      fiber_wavelengths: lossReadings(result.loss),
+    })
+    setLastTestedFiberId(fiber.id)
+
+    // Move on to the next fiber in the list on screen, so the tester can keep pressing Test.
+    const visibleRows = selectedFiltersFiberTestingData?.rows ?? []
+    const index = visibleRows.findIndex((row) => row.id === fiber.id)
+    setSelectedFiberId(visibleRows[index + 1]?.id ?? fiber.id)
+  }
+
+  // Persists a fiber test reading against the confirmed attribute1/attribute2 group -
+  // "confirmed" meaning the applied group, the detected one on a fresh group, or the one the
+  // user chose from the switch popup - never the raw per-shot AI detection unchecked.
   const finalizeFiberTest = async (
     result: SkippyMetricsWithImageResponse,
+    image: Blob | null,
     attribute1_value?: string,
     attribute2_value?: string
   ) => {
-    setSelectedFilters({
-      attribute1_value,
-      attribute2_value: result.colorPrediction.cableType === "FLAT_RIBBON" ? undefined : attribute2_value,
-    })
+    // A group the cable doesn't have (an AI misread) is never applied as the filter.
+    const groupExists = batchFiberTestingData?.rows.some(
+      (row) =>
+        row.attribute1_value === attribute1_value &&
+        (result.colorPrediction.cableType === "FLAT_RIBBON" || row.attribute2_value === attribute2_value)
+    )
+    if (groupExists) {
+      setSelectedFilters({
+        attribute1_value,
+        attribute2_value: result.colorPrediction.cableType === "FLAT_RIBBON" ? undefined : attribute2_value,
+      })
+    }
 
     const matchedRow = batchFiberTestingData?.rows.find((row) => {
       if (result.colorPrediction.cableType === "FLAT_RIBBON") {
@@ -263,66 +379,70 @@ export default function QaDashboard() {
 
     setLastTestedFiberId(matchedRow?.id ?? null)
 
+    if (!matchedRow) {
+      const group = [attribute1_value, attribute2_value].filter(Boolean).join(" / ")
+      Notify.error(
+        `The AI's reading of this fiber does not match any fiber in ${group || "this cable"}. ` +
+          "Nothing was saved: test it again, or switch to Manual mode and pick the fiber."
+      )
+      return
+    }
+
     // A fiber that already passed at every wavelength is not tested again: keep its readings.
-    if (matchedRow && isFiberPassed(matchedRow.fiber_wavelengths, lossLimits)) {
+    if (isFiberPassed(matchedRow.fiber_wavelengths, lossLimits)) {
       setAlreadyTestedFiber(matchedRow.fiber_number)
       return
     }
 
-    // Developer-mode runs without an attached image never saved one ("N/A ..."), so only warn for real captures.
-    // The upload copy is compressed to under 1 MB; the full-size original stays in otdr-runs/.
-    const capturedImage = !result.savedFiles.image.startsWith("N/A")
-    const image = capturedImage
-      ? await Otdr.getRunImage(result.runId)
-          .then(compressForUpload)
-          .catch(() => null)
-      : null
-    if (capturedImage && !image) {
-      Notify.warning("Fiber photo could not be prepared; the test is saved without it.")
-    }
-
     await saveBatchFiberTestingData.mutateAsync({
-      fibre_id: matchedRow?.id || 0,
+      fibre_id: matchedRow.id,
       image,
-      fiber_wavelengths: [
-        ...(result.loss[1310] !== undefined
-          ? [
-              {
-                wavelength_nm: "1310",
-                measured_value: result.loss[1310]?.toString() || "",
-              },
-            ]
-          : []),
-        ...(result.loss[1550] !== undefined
-          ? [
-              {
-                wavelength_nm: "1550",
-                measured_value: result.loss[1550]?.toString() || "",
-              },
-            ]
-          : []),
-        ...(result.loss[1625] !== undefined
-          ? [
-              {
-                wavelength_nm: "1625",
-                measured_value: result.loss[1625]?.toString() || "",
-              },
-            ]
-          : []),
-      ],
+      fiber_wavelengths: lossReadings(result.loss),
       ai_response: JSON.stringify(result.colorPrediction),
     })
   }
 
   const resolvePendingFiberTest = async (useDetected: boolean) => {
     if (!pendingFiberTest) return
-    const { result, currentAttribute1, currentAttribute2, detectedAttribute1, detectedAttribute2 } = pendingFiberTest
+    const { result, image, currentAttribute1, currentAttribute2, detectedAttribute1, detectedAttribute2 } =
+      pendingFiberTest
     setPendingFiberTest(null)
     await finalizeFiberTest(
       result,
+      image,
       useDetected ? detectedAttribute1 : currentAttribute1,
       useDetected ? detectedAttribute2 : currentAttribute2
     )
+  }
+
+  /** Manual correction of a fiber's saved readings; recorded as a new test attempt without an AI reading. */
+  const handleSaveFiberEdit = async () => {
+    if (!editingFiber) return
+    await saveBatchFiberTestingData.mutateAsync({
+      fibre_id: editingFiber.id,
+      image: null,
+      fiber_wavelengths: Object.entries(editingFiber.values).map(([wavelength_nm, value]) => ({
+        wavelength_nm,
+        measured_value: value.trim(),
+      })),
+    })
+    setLastTestedFiberId(editingFiber.id)
+    setEditingFiber(null)
+  }
+
+  const openFiberEdit = (row: { id: number; fiber_number: number; fiber_wavelengths: FiberWavelength[] }) => {
+    const values: Record<string, string> = {}
+    for (const config of selectedCableProfile?.wavelength_configs ?? []) {
+      const saved = row.fiber_wavelengths.find((w) => parseInt(w.wavelength_nm) === config.wavelength)
+      values[String(config.wavelength)] = saved?.measured_value ?? ""
+    }
+    setEditingFiber({ id: row.id, fiber_number: row.fiber_number, values })
+  }
+
+  const changeTestMode = (mode: TestMode) => {
+    setTestMode(mode)
+    setPendingFiberTest(null)
+    if (currentUser?.id) writeTestMode(currentUser.id, mode)
   }
 
   const handleConnect = async () => {
@@ -411,7 +531,8 @@ export default function QaDashboard() {
     runSkippyMetricsWithUploadedImage.isPending ||
     saveBatchFiberTestingData.isPending ||
     isBatchFiberTestingDataLoading ||
-    isSaveBatchCableProfileLinkPending
+    isSaveBatchCableProfileLinkPending ||
+    (testMode === "MANUAL" && !selectedFiberId)
 
   // Space presses the loss Test button, except while typing or while a dialog / dropdown is open.
   // Listening in the capture phase stops Space from also activating whatever button has focus
@@ -486,6 +607,45 @@ export default function QaDashboard() {
     }
   }, [batchFiberTestingData, selectedFilters])
 
+  // The applied filter is the AI mode's fiber group: fresh until its first fiber is tested,
+  // then locked until every fiber in it is tested, then complete.
+  const appliedGroup = useMemo(() => {
+    const rows = selectedFiltersFiberTestingData?.rows ?? []
+    const tested = rows.filter((row) => row.testing_counter > 0).length
+    const state: "fresh" | "locked" | "complete" =
+      rows.length === 0 || tested === 0 ? "fresh" : tested < rows.length ? "locked" : "complete"
+    return { state, tested, total: rows.length }
+  }, [selectedFiltersFiberTestingData])
+  const selectedFiber = batchFiberTestingData?.rows.find((row) => row.id === selectedFiberId)
+  const appliedGroupLabel = [selectedFilters.attribute1_value, selectedFilters.attribute2_value]
+    .filter(Boolean)
+    .join(" / ")
+
+  // Each tester keeps their own AI/Manual choice.
+  useEffect(() => {
+    if (currentUser?.id) setTestMode(readTestMode(currentUser.id))
+  }, [currentUser?.id])
+
+  // Remember the applied filter per tester and session, so it comes back after logging in again.
+  useEffect(() => {
+    if (!currentUser?.id || !batchCableProfileLinkId || !selectedFilters.attribute1_value) return
+    writeAppliedFilter(currentUser.id, batchCableProfileLinkId, selectedFilters)
+  }, [currentUser?.id, batchCableProfileLinkId, selectedFilters])
+
+  // A new session starts with no picked fiber.
+  useEffect(() => {
+    setSelectedFiberId(null)
+  }, [batchCableProfileLinkId])
+
+  // Free the previous photo's object URLs when a new photo replaces it, and on leaving the page.
+  useEffect(() => {
+    if (!capturedImage) return
+    return () => {
+      URL.revokeObjectURL(capturedImage.previewUrl)
+      URL.revokeObjectURL(capturedImage.fullUrl)
+    }
+  }, [capturedImage])
+
   async function handleSaveBatchCableProfileLink() {
     if (checkIfAllSelected) {
       // Selections can change faster than sessions are created; only the latest selection's session may win.
@@ -516,7 +676,7 @@ export default function QaDashboard() {
     } else if (colorPrediction.cableType === "FLAT_RIBBON") {
       return `R${colorPrediction.ribbon?.markings}`
     } else if (colorPrediction.cableType === "MULTI_TUBE") {
-      // The AI only predicts the tube's color, not its Inner/Outer layer — derive the
+      // The AI only predicts the tube's color, not its Inner/Outer layer - derive the
       // Type from the rows already generated for this profile (color -> layer is fixed
       // per cable profile), so it stays undefined (no comparison) if that's ambiguous.
       const tubeColor = colorPrediction.tube_color?.color
@@ -581,9 +741,25 @@ export default function QaDashboard() {
     lastTestedRowRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
   }, [lastTestedFiberId])
 
-  // initialize selected filters to first available value (index 0) when lists load
+  // initialize selected filters when lists load: the tester's last applied filter for this
+  // session if it still exists, otherwise the first available value (index 0)
   useEffect(() => {
     if (uniqueAttribute1_values && uniqueAttribute1_values.length && !selectedFilters.attribute1_value) {
+      const saved =
+        currentUser?.id && batchCableProfileLinkId
+          ? readAppliedFilter(currentUser.id, batchCableProfileLinkId)
+          : null
+      const savedRows =
+        saved?.attribute1_value &&
+        batchFiberTestingData?.rows.filter(
+          (row) =>
+            row.attribute1_value === saved.attribute1_value &&
+            (!saved.attribute2_value || row.attribute2_value === saved.attribute2_value)
+        )
+      if (saved && savedRows && savedRows.length) {
+        setSelectedFilters({ attribute1_value: saved.attribute1_value, attribute2_value: saved.attribute2_value })
+        return
+      }
       setSelectedFilters((prev) => ({ ...prev, attribute1_value: uniqueAttribute1_values[0] }))
     }
     if (
@@ -595,7 +771,7 @@ export default function QaDashboard() {
       setSelectedFilters((prev) => ({ ...prev, attribute2_value: uniqueAttribute2_values[0] }))
     }
     // when the attribute1 (Type) filter changes, the attribute2 (Tube) options are re-scoped
-    // to that type — drop a previously selected tube that is no longer in the list
+    // to that type - drop a previously selected tube that is no longer in the list
     if (
       selectedFilters.attribute2_value &&
       uniqueAttribute2_values &&
@@ -864,30 +1040,86 @@ export default function QaDashboard() {
         <Card className="relative h-full overflow-visible rounded-none border border-muted-foreground p-4 ring-0">
           <h2 className="absolute -top-2 bg-background text-sm font-semibold">OTDR Losses Testing</h2>
           <div className="space-y-2">
-            {import.meta.env.DEV && (
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-muted-foreground">
-                  Dev mode: attach image (no camera server) — sent to the AI server as-is
-                </label>
-                <Input
-                  type="file"
-                  accept="image/*"
-                  className="h-8 text-xs"
-                  onChange={(e) => setDevTestImage(e.target.files?.[0] ?? null)}
-                />
+            <div className="flex flex-wrap items-center gap-2">
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                value={testMode}
+                aria-label="Test mode"
+                onValueChange={(value) => {
+                  if (value) changeTestMode(value as TestMode)
+                }}
+              >
+                <ToggleGroupItem value="AI">AI mode</ToggleGroupItem>
+                <ToggleGroupItem value="MANUAL">Manual mode</ToggleGroupItem>
+              </ToggleGroup>
+              <span className="text-xs text-muted-foreground">
+                {testMode === "AI"
+                  ? "The AI reads which fiber is under test."
+                  : selectedFiber
+                    ? `Next test is saved to fiber ${selectedFiber.fiber_number}.`
+                    : "Click a fiber in the table, then press Test."}
+              </span>
+            </div>
+            <div className="flex gap-2">
+              <div className="flex flex-1 flex-col gap-2">
+                {import.meta.env.DEV && (
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-muted-foreground">
+                      Dev mode: attach image (no camera server), sent to the AI server compressed
+                    </label>
+                    <Input
+                      type="file"
+                      accept="image/*"
+                      className="h-8 text-xs"
+                      onChange={(e) => setDevTestImage(e.target.files?.[0] ?? null)}
+                    />
+                  </div>
+                )}
+                <Button
+                  onClick={handleStartTestingLosses}
+                  disabled={isLossTestDisabled}
+                  title="Shortcut: Space"
+                  className="h-8 w-full text-xs"
+                >
+                  {runSkippyMetricsWithImage.isPending || runSkippyMetricsWithUploadedImage.isPending
+                    ? "Testing..."
+                    : testMode === "MANUAL" && selectedFiber
+                      ? `Test fiber ${selectedFiber.fiber_number}`
+                      : "Test"}{" "}
+                  <MonitorPlay />
+                </Button>
               </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!capturedImage}
+                onClick={() => setIsImageOpen(true)}
+                title={capturedImage ? "Captured photo: click to view full size" : "No photo captured yet"}
+                aria-label="View the captured fiber photo"
+                className="h-auto w-28 shrink-0 overflow-hidden p-0"
+              >
+                {capturedImage ? (
+                  <img src={capturedImage.previewUrl} alt="Captured fiber" className="h-full w-full object-cover" />
+                ) : (
+                  <span className="flex flex-col items-center gap-1 text-muted-foreground">
+                    <ImageIcon />
+                    No photo
+                  </span>
+                )}
+              </Button>
+            </div>
+            {testMode === "AI" && batchFiberTestingData && appliedGroupLabel && (
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                {appliedGroup.state === "locked" && <Lock className="size-3" />}
+                {appliedGroup.state === "fresh" &&
+                  `The first test applies the group the AI reads (now showing ${appliedGroupLabel}).`}
+                {appliedGroup.state === "locked" &&
+                  `Locked to ${appliedGroupLabel}: ${appliedGroup.tested} of ${appliedGroup.total} fibers tested. The group can change once all are tested.`}
+                {appliedGroup.state === "complete" &&
+                  `All ${appliedGroup.total} fibers in ${appliedGroupLabel} are tested. The next test can switch group.`}
+              </p>
             )}
-            <Button
-              onClick={handleStartTestingLosses}
-              disabled={isLossTestDisabled}
-              title="Shortcut: Space"
-              className="h-8 w-full text-xs"
-            >
-              {runSkippyMetricsWithImage.isPending || runSkippyMetricsWithUploadedImage.isPending
-                ? "Testing..."
-                : "Test"}{" "}
-              <MonitorPlay />
-            </Button>
             {(isBatchFiberTestingDataLoading || isOpeningSession) && <Loader2 className="m-auto size-5 animate-spin" />}
 
             {selectedFiltersFiberTestingData && !isOpeningSession && !isBatchFiberTestingDataLoading && (
@@ -950,6 +1182,11 @@ export default function QaDashboard() {
                             </TableHead>
                           )
                         })}
+                        {testMode === "MANUAL" && (
+                          <TableHead className="h-7 px-2 py-1 text-xs">
+                            <span className="sr-only">Edit readings</span>
+                          </TableHead>
+                        )}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -957,10 +1194,16 @@ export default function QaDashboard() {
                         <TableRow
                           key={i}
                           ref={row.id === lastTestedFiberId ? lastTestedRowRef : undefined}
+                          onClick={testMode === "MANUAL" ? () => setSelectedFiberId(row.id) : undefined}
+                          aria-selected={testMode === "MANUAL" ? row.id === selectedFiberId : undefined}
                           className={cn(
                             i % 2 === 0 ? "bg-blue-50 dark:bg-blue-950/50" : "",
                             row.id === lastTestedFiberId &&
-                              "bg-emerald-100 outline-2 -outline-offset-1 outline-emerald-500 dark:bg-emerald-950/60"
+                              "bg-emerald-100 outline-2 -outline-offset-1 outline-emerald-500 dark:bg-emerald-950/60",
+                            testMode === "MANUAL" && "cursor-pointer",
+                            testMode === "MANUAL" &&
+                              row.id === selectedFiberId &&
+                              "bg-primary/15 outline-2 -outline-offset-1 outline-primary"
                           )}
                         >
                           <TableCell className="h-6 px-2 py-1 text-xs font-medium">
@@ -1002,6 +1245,22 @@ export default function QaDashboard() {
                             )
                           })}
                           <TableCell className="h-6 px-2 py-1 text-xs">{row.testing_counter}</TableCell>
+                          {testMode === "MANUAL" && (
+                            <TableCell className="h-6 px-2 py-1 text-xs">
+                              <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label={`Edit the readings of fiber ${row.fiber_number}`}
+                                title="Edit readings"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  openFiberEdit(row)
+                                }}
+                              >
+                                <Pencil />
+                              </Button>
+                            </TableCell>
+                          )}
                         </TableRow>
                       ))}
                     </TableBody>
@@ -1647,13 +1906,20 @@ export default function QaDashboard() {
           if (!open) setPendingFiberTest(null)
         }}
       >
-        <DialogContent>
+        <DialogContent
+          onOpenAutoFocus={(e) => {
+            // Enter switches to the detected group.
+            e.preventDefault()
+            switchToDetectedRef.current?.focus()
+          }}
+        >
           <DialogHeader>
-            <DialogTitle>Fiber group mismatch detected</DialogTitle>
+            <DialogTitle>Switch to the next group?</DialogTitle>
             <DialogDescription>
-              The AI read this fiber as belonging to a different {attribute1HeaderLabel.toLowerCase()}
-              {pendingFiberTest?.detectedAttribute2 ? `/${attribute2HeaderLabel.toLowerCase()}` : ""} than the one
-              currently selected. Keep testing under the current group, or switch to the one the AI detected.
+              Every fiber in the current group is tested, and the AI read this fiber as a different{" "}
+              {attribute1HeaderLabel.toLowerCase()}
+              {pendingFiberTest?.detectedAttribute2 ? `/${attribute2HeaderLabel.toLowerCase()}` : ""}. Press Enter to
+              switch to the detected group, or keep the current one.
             </DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-3 gap-2 rounded-md border text-xs">
@@ -1662,7 +1928,7 @@ export default function QaDashboard() {
             <div className="col-span-1 p-2 font-medium text-muted-foreground">Detected</div>
 
             <div className="col-span-1 border-t border-r p-2 font-medium">{attribute1HeaderLabel}</div>
-            <div className="col-span-1 border-t border-r p-2">{pendingFiberTest?.currentAttribute1 ?? "—"}</div>
+            <div className="col-span-1 border-t border-r p-2">{pendingFiberTest?.currentAttribute1 ?? "-"}</div>
             <div
               className={cn(
                 "col-span-1 border-t p-2",
@@ -1670,13 +1936,13 @@ export default function QaDashboard() {
                   "font-semibold text-destructive"
               )}
             >
-              {pendingFiberTest?.detectedAttribute1 ?? "—"}
+              {pendingFiberTest?.detectedAttribute1 ?? "-"}
             </div>
 
             {pendingFiberTest?.detectedAttribute2 && (
               <>
                 <div className="col-span-1 border-t border-r p-2 font-medium">{attribute2HeaderLabel}</div>
-                <div className="col-span-1 border-t border-r p-2">{pendingFiberTest?.currentAttribute2 ?? "—"}</div>
+                <div className="col-span-1 border-t border-r p-2">{pendingFiberTest?.currentAttribute2 ?? "-"}</div>
                 <div
                   className={cn(
                     "col-span-1 border-t p-2",
@@ -1684,7 +1950,7 @@ export default function QaDashboard() {
                       "font-semibold text-destructive"
                   )}
                 >
-                  {pendingFiberTest?.detectedAttribute2 ?? "—"}
+                  {pendingFiberTest?.detectedAttribute2 ?? "-"}
                 </div>
               </>
             )}
@@ -1693,8 +1959,93 @@ export default function QaDashboard() {
             <Button variant="outline" onClick={() => resolvePendingFiberTest(false)}>
               Keep current
             </Button>
-            <Button onClick={() => resolvePendingFiberTest(true)}>Switch to detected</Button>
+            <Button ref={switchToDetectedRef} onClick={() => resolvePendingFiberTest(true)}>
+              Switch to detected (Enter)
+            </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isImageOpen && !!capturedImage} onOpenChange={setIsImageOpen}>
+        <DialogContent className="sm:max-w-5xl">
+          <DialogHeader>
+            <DialogTitle>Captured fiber photo</DialogTitle>
+            <DialogDescription>The full-size photo from the latest test.</DialogDescription>
+          </DialogHeader>
+          {capturedImage && (
+            <img
+              src={capturedImage.fullUrl}
+              alt="Captured fiber, full size"
+              className="max-h-[75vh] w-full rounded-md object-contain"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!editingFiber}
+        onOpenChange={(open) => {
+          if (!open) setEditingFiber(null)
+        }}
+      >
+        <DialogContent>
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void handleSaveFiberEdit()
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Edit fiber {editingFiber?.fiber_number} readings</DialogTitle>
+              <DialogDescription>
+                Correct the loss values for this fiber. The change is saved as a new test attempt under your name.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-3">
+              {editingFiber &&
+                Object.entries(editingFiber.values).map(([nm, value]) => {
+                  const invalid = value.trim() !== "" && !Number.isFinite(Number(value))
+                  const range = wavelengthLimitLabel(`wavelength:${nm}`)
+                  return (
+                    <div key={nm} className="grid grid-cols-3 items-center gap-2">
+                      <label htmlFor={`edit-${nm}`} className="text-xs font-medium">
+                        {nm} nm
+                        {range && <span className="block font-normal text-muted-foreground">{range}</span>}
+                      </label>
+                      <Input
+                        id={`edit-${nm}`}
+                        inputMode="decimal"
+                        className="col-span-2"
+                        aria-invalid={invalid || undefined}
+                        value={value}
+                        onChange={(e) =>
+                          setEditingFiber((prev) =>
+                            prev ? { ...prev, values: { ...prev.values, [nm]: e.target.value } } : prev
+                          )
+                        }
+                      />
+                    </div>
+                  )
+                })}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditingFiber(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={
+                  saveBatchFiberTestingData.isPending ||
+                  !editingFiber ||
+                  Object.values(editingFiber.values).some((v) => v.trim() !== "" && !Number.isFinite(Number(v)))
+                }
+              >
+                {saveBatchFiberTestingData.isPending && <Loader2 className="animate-spin" />}
+                Save readings
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>
