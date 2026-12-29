@@ -27,11 +27,12 @@ import {
   useGetAllCableProfiles,
   useGetAllCustomers,
   useGetAllSfgStages,
+  useGetFiberTypes,
   useStartBatch,
   useUpdateBatch,
 } from "@/hooks/use-cable"
 import { CustomerCombobox } from "@/components/customer-combobox"
-import { FIBER_TYPE_GROUPS, isKnownFiberType } from "@/lib/fiber-types"
+import { FiberTypeCombobox } from "@/components/fiber-type-combobox"
 import Notify from "@/lib/notification"
 import type { Batch, BatchInUseError, UpdateBatchPayload } from "@/lib/types/cable"
 
@@ -73,6 +74,7 @@ export function BatchSetup({ batch, currentUserId, onOpen, onProfileChanged }: P
   const [pendingProfileId, setPendingProfileId] = useState<number | null>(null)
 
   const { data: customers = [], isPending: isCustomersPending } = useGetAllCustomers()
+  const { data: fiberTypes = [], isPending: isFiberTypesPending } = useGetFiberTypes()
   const { data: sfgStages = [], isPending: isSfgStagesPending } = useGetAllSfgStages()
   const { data: cableProfiles = [], isPending: isCableProfilesPending } = useGetAllCableProfiles()
   const startBatch = useStartBatch()
@@ -161,7 +163,6 @@ export function BatchSetup({ batch, currentUserId, onOpen, onProfileChanged }: P
   }
 
   const pendingProfileName = cableProfiles.find((p) => p.id === pendingProfileId)?.cable_profile_name
-  const fiberTypeIsCustom = !!batch?.fiber_type && !isKnownFiberType(batch.fiber_type)
 
   return (
     <div className="flex flex-col gap-2">
@@ -245,29 +246,12 @@ export function BatchSetup({ batch, currentUserId, onOpen, onProfileChanged }: P
         </div>
         <label className="col-span-2 font-medium text-foreground">Fiber Type</label>
         <div className="col-span-3">
-          <Select value={batch?.fiber_type ?? ""} onValueChange={(value) => save({ fiber_type: value })}>
-            <SelectTrigger className="w-full" disabled={!canEdit}>
-              <SelectValue placeholder="Select fiber type" />
-            </SelectTrigger>
-            <SelectContent>
-              {fiberTypeIsCustom && batch && (
-                <SelectGroup>
-                  <SelectLabel>Current</SelectLabel>
-                  <SelectItem value={batch.fiber_type}>{batch.fiber_type}</SelectItem>
-                </SelectGroup>
-              )}
-              {FIBER_TYPE_GROUPS.map((group) => (
-                <SelectGroup key={group.label}>
-                  <SelectLabel>{group.label}</SelectLabel>
-                  {group.types.map((type) => (
-                    <SelectItem key={type} value={type}>
-                      {type}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              ))}
-            </SelectContent>
-          </Select>
+          <FiberTypeCombobox
+            fiberTypes={fiberTypes}
+            value={batch?.fiber_type}
+            disabled={!canEdit || isFiberTypesPending}
+            onSelect={(name) => save({ fiber_type: name })}
+          />
         </div>
       </div>
 

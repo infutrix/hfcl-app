@@ -8,6 +8,7 @@ import type {
   BatchInUseError,
   CableProfile,
   Customer,
+  FiberType,
   OperatorBatchesResponse,
   OperatorDashboardStats,
   SaveBatchFiberLengthAndIorPayload,
@@ -95,6 +96,25 @@ export const useCreateCustomer = () => {
     onSuccess: (customer) => {
       queryClient.setQueryData<Customer[]>(["customers"], (list) => (list ? [...list, customer] : [customer]))
       void queryClient.invalidateQueries({ queryKey: ["customers"] })
+    },
+  })
+}
+
+export const useGetFiberTypes = () => {
+  return useQuery<FiberType[], ApiErrorResponse>({
+    queryKey: ["fiber-types"],
+    queryFn: Cable.getFiberTypes,
+    staleTime: 5 * 60 * 1000,
+  })
+}
+
+export const useCreateFiberType = () => {
+  const queryClient = useQueryClient()
+  return useMutation<FiberType, ApiErrorResponse, { name: string }>({
+    mutationFn: Cable.createFiberType,
+    onSuccess: (fiberType) => {
+      queryClient.setQueryData<FiberType[]>(["fiber-types"], (list) => (list ? [...list, fiberType] : [fiberType]))
+      void queryClient.invalidateQueries({ queryKey: ["fiber-types"] })
     },
   })
 }

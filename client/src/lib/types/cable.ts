@@ -263,6 +263,15 @@ export type Customer = {
   status: boolean
 }
 
+/** A fiber type from the shared list; batches store its name in `fiber_type`. */
+export type FiberType = {
+  id: number
+  name: string
+  /** "Single Mode", "Multi Mode" or "Other" (new types added from the QA dashboard). */
+  category: string
+  sort_order: number
+}
+
 export type SfgStage = {
   id: number
   name: string

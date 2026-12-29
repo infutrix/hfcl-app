@@ -7,6 +7,7 @@ import type {
   BatchFiberTestingData,
   CableProfile,
   Customer,
+  FiberType,
   OperatorBatchesResponse,
   OperatorDashboardStats,
   SaveBatchFiberLengthAndIorPayload,
@@ -52,6 +53,16 @@ export default class Cable {
   /** Only the name is required; the admin can fill in the rest later. */
   static async createCustomer(data: { name: string }): Promise<Customer> {
     return await apiCms.post("/customers", data)
+  }
+
+  /** Grouped by category (Single Mode, Multi Mode, ..., Other), in sheet order. */
+  static async getFiberTypes(): Promise<FiberType[]> {
+    return await apiCms.get("/fiber-types")
+  }
+
+  /** Adds a fiber type to the shared list; it goes under "Other". */
+  static async createFiberType(data: { name: string }): Promise<FiberType> {
+    return await apiCms.post("/fiber-types", data)
   }
 
   static async getAllSfgStages(): Promise<SfgStage[]> {
