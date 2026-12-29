@@ -74,7 +74,7 @@ export function BatchSetup({ batch, currentUserId, onOpen, onProfileChanged }: P
   const [pendingProfileId, setPendingProfileId] = useState<number | null>(null)
 
   const { data: customers = [], isPending: isCustomersPending } = useGetAllCustomers()
-  const { data: fiberTypes = [], isPending: isFiberTypesPending } = useGetFiberTypes()
+  const { data: fiberTypes = [], isPending: isFiberTypesPending, isError: isFiberTypesError } = useGetFiberTypes()
   const { data: sfgStages = [], isPending: isSfgStagesPending } = useGetAllSfgStages()
   const { data: cableProfiles = [], isPending: isCableProfilesPending } = useGetAllCableProfiles()
   const startBatch = useStartBatch()
@@ -250,6 +250,7 @@ export function BatchSetup({ batch, currentUserId, onOpen, onProfileChanged }: P
             fiberTypes={fiberTypes}
             value={batch?.fiber_type}
             disabled={!canEdit || isFiberTypesPending}
+            loadError={isFiberTypesError}
             onSelect={(name) => save({ fiber_type: name })}
           />
         </div>

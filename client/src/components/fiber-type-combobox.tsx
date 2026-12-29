@@ -22,6 +22,8 @@ type Props = {
   /** The batch's fiber type name, which may be one that is no longer in the list. */
   value: string | null | undefined
   disabled?: boolean
+  /** The list could not be loaded (for example a server without the fiber types update). */
+  loadError?: boolean
   onSelect: (name: string) => void
 }
 
@@ -29,7 +31,7 @@ type Props = {
  * Fiber type picker for the QA dashboard: search the shared list, or type a new name and add it.
  * The list comes grouped by category (Single Mode, Multi Mode, ..., Other) and keeps that order.
  */
-export function FiberTypeCombobox({ fiberTypes, value, disabled, onSelect }: Props) {
+export function FiberTypeCombobox({ fiberTypes, value, disabled, loadError, onSelect }: Props) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
   const createFiberType = useCreateFiberType()
@@ -86,7 +88,8 @@ export function FiberTypeCombobox({ fiberTypes, value, disabled, onSelect }: Pro
         <Command shouldFilter={false}>
           <CommandInput placeholder="Search or type a new fiber type..." value={search} onValueChange={setSearch} />
           <CommandList>
-            {matches.length === 0 && !query && <CommandEmpty>No fiber types yet.</CommandEmpty>}
+            {loadError && <CommandEmpty>Could not load the fiber types from the server.</CommandEmpty>}
+            {!loadError && matches.length === 0 && !query && <CommandEmpty>No fiber types yet.</CommandEmpty>}
             {groups.map((group) => (
               <CommandGroup key={group.category} heading={group.category}>
                 {group.types.map((type) => (
@@ -97,13 +100,25 @@ export function FiberTypeCombobox({ fiberTypes, value, disabled, onSelect }: Pro
                 ))}
               </CommandGroup>
             ))}
-            {query && !exactMatch && (
+            {!loadError && query && !exactMatch && (
               <>
                 {matches.length > 0 && <CommandSeparator />}
                 <CommandGroup>
                   <CommandItem value={`create:${query}`} onSelect={create} disabled={createFiberType.isPending}>
                     {createFiberType.isPending ? <Loader2 className="animate-spin" /> : <Plus />}
                     Add fiber type "{query}"
+                  </CommandItem>
+                </CommandGroup>
+              </>
+            )}
+            {!loadError && !query && (
+              <>
+                {matches.length > 0 && <CommandSeparator />}
+                <CommandGroup>
+                  {/* Not selectable: tells the tester how to add a fiber type that isn't listed. */}
+                  <CommandItem value="add-hint" disabled>
+                    <Plus />
+                    Type a name above to add a new fiber type
                   </CommandItem>
                 </CommandGroup>
               </>

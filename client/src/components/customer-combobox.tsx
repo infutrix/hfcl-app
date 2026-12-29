@@ -101,6 +101,18 @@ export function CustomerCombobox({ customers, value, disabled, onSelect }: Props
                 </CommandGroup>
               </>
             )}
+            {!query && (
+              <>
+                {matches.length > 0 && <CommandSeparator />}
+                <CommandGroup>
+                  {/* Not selectable: tells the tester how to add a customer that isn't listed. */}
+                  <CommandItem value="create-hint" disabled>
+                    <Plus />
+                    Type a name above to create a new customer
+                  </CommandItem>
+                </CommandGroup>
+              </>
+            )}
           </CommandList>
         </Command>
       </PopoverContent>
