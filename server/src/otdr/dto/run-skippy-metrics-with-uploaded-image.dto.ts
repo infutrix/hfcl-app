@@ -1,5 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsEnum,
   IsInt,
   IsObject,
@@ -29,4 +30,10 @@ export class RunSkippyMetricsWithUploadedImageDto {
 
   @IsEnum(CableTypeEnum)
   cableType: CableType;
+
+  /** Manual mode: skip the AI colour prediction. Multipart sends it as a string. */
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  skipPrediction?: boolean;
 }

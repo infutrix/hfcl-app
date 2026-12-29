@@ -45,4 +45,9 @@ export class RunSkippyMetricsWithImageDto {
   @IsBoolean()
   @IsOptional()
   developerMode?: boolean;
+
+  /** Manual mode: record the losses and the photo without asking the AI server for colours. */
+  @IsBoolean()
+  @IsOptional()
+  skipPrediction?: boolean;
 }

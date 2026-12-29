@@ -22,6 +22,7 @@ import { RunSkippyLengthAndIorDto } from './dto/run-skippy-length-and-ior.dto';
 import { RunSkippyMetricsWithUploadedImageDto } from './dto/run-skippy-metrics-with-uploaded-image.dto';
 import { AiServerDiscoveryService } from '../discovery/ai-server-discovery.service';
 import { AI_SERVER_FALLBACK_URL } from '../discovery/ai-discovery.constants';
+import { compressImageForAi } from './ai-image.util';
 
 type ConnectionState = 'disconnected' | 'connecting' | 'connected';
 
@@ -250,7 +251,7 @@ export class OtdrService implements OnModuleDestroy {
   async runSkippyMetricsWithImage(
     runSkippyMetricsWithImageDto: RunSkippyMetricsWithImageDto,
   ) {
-    const { timeoutMs, developerMode, testAt, cableType } =
+    const { timeoutMs, developerMode, testAt, cableType, skipPrediction } =
       runSkippyMetricsWithImageDto;
     const runId = `${Date.now()}-${randomUUID()}`;
     const loss: {
@@ -408,7 +409,11 @@ export class OtdrService implements OnModuleDestroy {
       }),
     );
 
-    const colorPrediction = await this.predictIbrColor(image, cableType);
+    // The stored run image stays as captured; only the AI copy is compressed.
+    // Manual mode records the losses and the photo without a colour prediction.
+    const colorPrediction = skipPrediction
+      ? {}
+      : await this.predictIbrColor(compressImageForAi(image), cableType);
     const recordFileName = `${runId}.json`;
     const recordFilePath = join(this.runStorageDir, recordFileName);
 
@@ -462,7 +467,7 @@ export class OtdrService implements OnModuleDestroy {
       throw new BadRequestException('Uploaded file must be an image.');
     }
 
-    const { cableType, testAt } = dto;
+    const { cableType, testAt, skipPrediction } = dto;
     const runId = `${Date.now()}-${randomUUID()}`;
 
     const uploadedImage: UploadedImageFile = {
@@ -483,10 +488,12 @@ export class OtdrService implements OnModuleDestroy {
 
     await writeFile(imageFilePath, uploadedImage.buffer);
 
-    const colorPrediction = await this.predictIbrColor(
-      uploadedImage,
-      cableType,
-    );
+    const colorPrediction = skipPrediction
+      ? {}
+      : await this.predictIbrColor(
+          compressImageForAi(uploadedImage),
+          cableType,
+        );
 
     const loss = {
       '1310': testAt['1310'] ? 0.15 : null,
