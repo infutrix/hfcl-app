@@ -215,7 +215,7 @@ export type Batch = {
     created_at: string
     updated_at: string
   } | null
-  /** Preset by the admin; the tester cannot change these. Null on batches made before presets. */
+  /** Set by the tester holding the batch on the QA dashboard; null until they pick one. */
   sfg_stage: { id: number; name: string } | null
   cable_type: { id: number; name: string } | null
   cable_profile: { id: number; cable_profile_name: string } | null
@@ -225,9 +225,42 @@ export type Batch = {
   status: boolean
   created_at: string
   modified_at: string
-  /** The tester who picked the batch up; only they can test it. Null until someone picks it up. */
+  /** The tester holding the batch; only they can test it. Null until someone starts or picks it up. */
   assigned_to?: { id: number; first_name: string; last_name: string } | null
   assigned_at?: string | null
+  /** Filled in by GET /batches/:id and the start / update calls. */
+  testing?: {
+    session_count: number
+    tested_fibers: number
+    /** Fiber results, physical parameters or length / IOR readings are saved. */
+    has_saved_data: boolean
+  }
+}
+
+/** Fields the tester holding a batch can set from the QA dashboard. */
+export type UpdateBatchPayload = {
+  customer_id?: number
+  sfg_stage_id?: number
+  fiber_type?: string
+  cable_type_id?: number
+  cable_profile_id?: number
+  /** Confirms that a cable profile change may delete the saved test data. */
+  reset_test_data?: boolean
+}
+
+/** 409 body of POST /batches/start when another tester holds the batch. */
+export type BatchInUseError = {
+  statusCode: 409
+  code: "BATCH_IN_USE"
+  message: string
+  assigned_to: { id: number; name: string }
+}
+
+export type Customer = {
+  id: number
+  name: string
+  company_name: string | null
+  status: boolean
 }
 
 /** mine: batches the tester picked up. available: set-up batches nobody has picked up yet. */
@@ -272,6 +305,8 @@ type BaseCableProfile = {
   created_at: string
   modified_at: string
   wavelength_configs: WavelengthConfig[]
+  /** The cable type the profile belongs to (sent by GET /cable-profiles). */
+  cable_type?: { id: number; name: string } | null
 }
 
 export type CableType = "IBR" | "MULTI_TUBE" | "FLAT_RIBBON"

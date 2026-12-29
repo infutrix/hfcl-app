@@ -63,7 +63,7 @@ import { cn } from "@/lib/utils"
 import { OK_NOT_OK, type BatchCablePhysicalParametersPayload } from "@/lib/types/cable"
 import { useSearchParams } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
-import { BatchCombobox } from "@/components/batch-combobox"
+import { BatchSetup } from "@/components/batch-setup"
 import { buildLimits, isFiberPassed, readingStatus } from "@/lib/fiber-range"
 
 export default function QaDashboard() {
@@ -100,10 +100,10 @@ export default function QaDashboard() {
   const { data: verniers, isPending: isVerniersPending } = useGetAllVerniers()
   const queryClient = useQueryClient()
   const { data: selectedBatch } = useGetBatch(batch ? parseInt(batch) : undefined)
-  const { data: cableProfiles, isPending: isCableProfilesPending } = useGetAllCableProfiles()
+  const { data: cableProfiles } = useGetAllCableProfiles()
 
-  // The admin presets SFG stage, cable profile, fiber type and customer on the batch; the tester
-  // only picks the batch, the OTDR device and the vernier.
+  // The tester sets SFG stage, cable profile, fiber type and customer on the batch in Batch Details
+  // (each saved to the batch as it is picked); the session below is opened from those values.
   const sfgStage = selectedBatch?.sfg_stage?.id.toString() ?? ""
   const cableProfile = selectedBatch?.cable_profile?.id.toString() ?? ""
   const fiberType = selectedBatch?.fiber_type ?? ""
@@ -368,6 +368,16 @@ export default function QaDashboard() {
   const selectedCableProfile = cableProfiles?.find((profile) => profile.id === parseInt(cableProfile))
   const lossLimits = useMemo(() => buildLimits(selectedCableProfile?.wavelength_configs), [selectedCableProfile])
 
+  /** "0.300 - 0.400 dB/km" for a losses table wavelength column (key "wavelength:<nm>"), else null. */
+  function wavelengthLimitLabel(headerKey: string): string | null {
+    if (!headerKey.startsWith("wavelength:")) return null
+    const nm = parseInt(headerKey.slice("wavelength:".length))
+    const config = selectedCableProfile?.wavelength_configs.find((w) => w.wavelength === nm)
+    if (!config) return null
+    if (!config.min_attenuation && !config.max_attenuation) return "No limit"
+    return `${config.min_attenuation || "-"} - ${config.max_attenuation || "-"} ${config.unit || "dB/km"}`
+  }
+
   const connectionBadgeVariant = useMemo(() => {
     if (!otdrStatus) {
       return "secondary" as const
@@ -549,7 +559,9 @@ export default function QaDashboard() {
   // automatically save link between selected batch, cable profile, sfg stage and otdr device when any of them changes and all are selected.
   // Waits for the batch and profile lists: on a refresh the selections come straight from the URL, before the main
   // server has been discovered (the lists only load once it has), and customer_id is read from the loaded batch.
-  const sessionLinkReady = !!checkIfAllSelected && !!selectedBatch && !!selectedCableProfile
+  // Not while another tester holds the batch: Batch Details offers to take it over first.
+  const batchHeldByMe = !selectedBatch?.assigned_to || selectedBatch.assigned_to.id === currentUser?.id
+  const sessionLinkReady = !!checkIfAllSelected && !!selectedBatch && !!selectedCableProfile && batchHeldByMe
   useEffect(() => {
     if (sessionLinkReady) void handleSaveBatchCableProfileLink()
   }, [otdr, sfgStage, batch, cableProfile, fiberType, sessionLinkReady])
@@ -699,76 +711,21 @@ export default function QaDashboard() {
         <Card className="relative overflow-visible rounded-none border border-muted-foreground p-4 ring-0">
           <h2 className="absolute -top-2 bg-background text-sm font-semibold">Batch Details</h2>
           <div className="space-y-2">
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-2 font-medium text-foreground">Batch / Drum No.</label>
-              <div className="col-span-8">
-                <BatchCombobox
-                  value={selectedBatch}
-                  onSelect={(picked) => {
-                    queryClient.setQueryData(["batches", picked.id], picked)
-                    setBatchCableProfileLinkId(undefined)
-                    setBatch(picked.id.toString())
-                  }}
-                />
-              </div>
-            </div>
-            {/* Everything below is preset by the admin on the batch; testers cannot change it. */}
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-2 font-medium text-foreground">Plant</label>
-              <Input
-                readOnly
-                className="col-span-3"
-                value={selectedBatch?.plant?.plant_name ?? ""}
-                title={selectedBatch?.plant?.location}
-              />
-              <label className="col-span-2 font-medium text-foreground">Customer</label>
-              <Input
-                readOnly
-                className="col-span-3"
-                value={selectedBatch?.customer?.name ?? ""}
-                title={selectedBatch?.customer?.company_name}
-              />
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-2 font-medium text-foreground">SFG Stage</label>
-              <Input readOnly className="col-span-3" value={selectedBatch?.sfg_stage?.name ?? ""} />
-              <label className="col-span-2 font-medium text-foreground">Fiber Type</label>
-              <Input readOnly className="col-span-3" value={fiberType} />
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-2 font-medium text-foreground">Cable Type</label>
-              <Input readOnly className="col-span-3" value={selectedBatch?.cable_type?.name ?? ""} />
-              <label className="col-span-2 font-medium text-foreground">Profile</label>
-              <Input
-                readOnly
-                className="col-span-3"
-                value={
-                  selectedBatch?.cable_profile
-                    ? isCableProfilesPending
-                      ? "Loading..."
-                      : (selectedCableProfile?.cable_profile_name ?? selectedBatch.cable_profile.cable_profile_name)
-                    : ""
-                }
-              />
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-2 font-medium text-foreground">Created On</label>
-              <Input
-                readOnly
-                className="col-span-3"
-                value={selectedBatch?.created_at ? format(new Date(selectedBatch.created_at), "dd-MM-yyyy HH:mm") : ""}
-              />
-              <label className="col-span-2 font-medium text-foreground">Status</label>
-              <Input
-                readOnly
-                className="col-span-3"
-                value={selectedBatch ? (selectedBatch.status ? "Active" : "Inactive") : ""}
-              />
-            </div>
-            {missingBatchConfig.length > 0 && (
+            {/* Keyed so the batch number box starts again from the batch that is open. */}
+            <BatchSetup
+              key={selectedBatch?.id ?? "new"}
+              batch={selectedBatch}
+              currentUserId={currentUser?.id}
+              onOpen={(opened) => {
+                queryClient.setQueryData(["batches", opened.id], opened)
+                setBatchCableProfileLinkId(undefined)
+                setBatch(opened.id.toString())
+              }}
+              onProfileChanged={() => setBatchCableProfileLinkId(undefined)}
+            />
+            {missingBatchConfig.length > 0 && batchHeldByMe && (
               <p className="text-xs text-destructive">
-                This batch has no {missingBatchConfig.join(", ")} set. Ask an admin to complete the batch before
-                testing.
+                Pick the {missingBatchConfig.join(", ")} to start testing this batch.
               </p>
             )}
             {/* <div className="grid grid-cols-10 items-center gap-2">
@@ -984,11 +941,15 @@ export default function QaDashboard() {
                   <Table className="border text-xs">
                     <TableHeader>
                       <TableRow className="sticky top-0 bg-blue-100 dark:bg-blue-950">
-                        {selectedFiltersFiberTestingData?.headers.map((header) => (
-                          <TableHead className="h-7 px-2 py-1 text-xs" key={header.key}>
-                            {header.label}
-                          </TableHead>
-                        ))}
+                        {selectedFiltersFiberTestingData?.headers.map((header) => {
+                          const range = wavelengthLimitLabel(header.key)
+                          return (
+                            <TableHead className={cn("px-2 py-1 text-xs", range ? "h-auto" : "h-7")} key={header.key}>
+                              {header.label}
+                              {range && <div className="font-normal text-muted-foreground">{range}</div>}
+                            </TableHead>
+                          )
+                        })}
                       </TableRow>
                     </TableHeader>
                     <TableBody>

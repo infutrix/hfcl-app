@@ -5,14 +5,17 @@ import type {
   BatchCableProfileLinkPayload,
   BatchCableProfileLinkResponse,
   BatchFiberTestingData,
+  BatchInUseError,
   BatchSearchResponse,
   BatchSearchScope,
   CableProfile,
+  Customer,
   OperatorBatchesResponse,
   OperatorDashboardStats,
   SaveBatchFiberLengthAndIorPayload,
   SaveBatchFiberTestingDataPayload,
   SfgStage,
+  UpdateBatchPayload,
   VernierResponse,
 } from "@/lib/types/cable"
 import type { ApiErrorResponse } from "@/lib/types/common"
@@ -82,6 +85,55 @@ export const useGetBatch = (id: number | undefined) => {
     queryFn: () => Cable.getBatch(id as number),
     enabled: !!id,
     refetchOnWindowFocus: false,
+  })
+}
+
+/** Keeps the batch query and the dashboard lists in step after a batch is started or changed. */
+function useBatchCacheSync() {
+  const queryClient = useQueryClient()
+  return (batch: Batch) => {
+    queryClient.setQueryData(["batches", batch.id], batch)
+    void queryClient.invalidateQueries({ queryKey: ["batches", "search"] })
+    void queryClient.invalidateQueries({ queryKey: ["operator-batches"] })
+    void queryClient.invalidateQueries({ queryKey: ["operator-dashboard-stats"] })
+  }
+}
+
+/** Starts (or opens, or with take_over takes over) a batch by its number. */
+export const useStartBatch = () => {
+  const syncBatch = useBatchCacheSync()
+  return useMutation<Batch, ApiErrorResponse | BatchInUseError, { batch_name: string; take_over?: boolean }>({
+    mutationFn: Cable.startBatch,
+    onSuccess: syncBatch,
+  })
+}
+
+/** Saves one or more batch fields picked on the QA dashboard. */
+export const useUpdateBatch = () => {
+  const syncBatch = useBatchCacheSync()
+  return useMutation<Batch, ApiErrorResponse, { id: number; data: UpdateBatchPayload }>({
+    mutationFn: ({ id, data }) => Cable.updateBatch(id, data),
+    onSuccess: syncBatch,
+  })
+}
+
+export const useGetAllCustomers = () => {
+  return useQuery<Customer[], ApiErrorResponse>({
+    queryFn: Cable.getAllCustomers,
+    queryKey: ["customers"],
+    refetchOnWindowFocus: false,
+  })
+}
+
+/** Adds a customer from the QA dashboard and refreshes the customer list. */
+export const useCreateCustomer = () => {
+  const queryClient = useQueryClient()
+  return useMutation<Customer, ApiErrorResponse, { name: string }>({
+    mutationFn: Cable.createCustomer,
+    onSuccess: (customer) => {
+      queryClient.setQueryData<Customer[]>(["customers"], (list) => (list ? [...list, customer] : [customer]))
+      void queryClient.invalidateQueries({ queryKey: ["customers"] })
+    },
   })
 }
 

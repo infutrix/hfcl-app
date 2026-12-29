@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { format } from "date-fns"
-import { CheckCircle2, Clock3, Hand, LoaderCircle, Play, Search } from "lucide-react"
+import { CheckCircle2, Clock3, Hand, LoaderCircle, Play, Plus, Search } from "lucide-react"
 
 import {
   AlertDialog,
@@ -61,6 +61,8 @@ export default function BatchesDashboard() {
   const { data: currentUser, isLoading: isUserLoading } = useMe()
   const { data: stats, isLoading: isStatsLoading } = useGetOperatorDashboardStats()
   const { data: batches, isLoading: isBatchesLoading } = useGetOperatorBatches()
+  // My Tests lists only unfinished work; completed batches are counted in the Completed card.
+  const openBatches = batches?.filter((session) => session.status !== 2) ?? []
 
   if (isStatsLoading || isBatchesLoading || isUserLoading) {
     return (
@@ -75,15 +77,24 @@ export default function BatchesDashboard() {
       <div className="@container/main flex flex-1 flex-col">
         <div className="flex flex-col gap-6 p-6">
           {/* welcome note */}
-          <div>
-            <h1 className="text-2xl font-bold">
-              Hai{" "}
-              <span className="underline">
-                {currentUser?.first_name} {currentUser?.last_name}
-              </span>
-              👋
-            </h1>
-            <Badge className="bg-green-600 text-xs">{currentUser?.userRole.role}</Badge>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-bold">
+                Hai{" "}
+                <span className="underline">
+                  {currentUser?.first_name} {currentUser?.last_name}
+                </span>
+                👋
+              </h1>
+              <Badge className="bg-green-600 text-xs">{currentUser?.userRole.role}</Badge>
+            </div>
+            {/* Opens a blank QA dashboard: typing a batch number there creates the batch. */}
+            <Button asChild>
+              <Link to="/qa-dashboard">
+                <Plus />
+                Start New Batch
+              </Link>
+            </Button>
           </div>
           {/* Stats */}
           <div className="grid gap-6 md:grid-cols-3">
@@ -121,11 +132,11 @@ export default function BatchesDashboard() {
             </Card>
           </div>
 
-          {/* The tester's own batches: past, pending and in progress */}
+          {/* The tester's own batches that are still pending or in progress */}
           <Card>
             <CardHeader>
               <CardTitle className="font-bold">My Tests</CardTitle>
-              <CardDescription>Batches you picked up, with their testing status.</CardDescription>
+              <CardDescription>Batches you started or picked up that are still pending or in progress.</CardDescription>
             </CardHeader>
             <CardContent>
               <Table>
@@ -142,17 +153,17 @@ export default function BatchesDashboard() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {!batches?.length && (
+                  {!openBatches.length && (
                     <TableRow>
                       <TableCell
                         colSpan={BATCH_SETUP_HEADS.length + 5}
                         className="py-6 text-center text-muted-foreground"
                       >
-                        No tests yet. Pick up a batch below to start testing.
+                        No open tests. Pick up a batch below to start testing.
                       </TableCell>
                     </TableRow>
                   )}
-                  {batches?.map((session, index) => {
+                  {openBatches.map((session, index) => {
                     const status = SESSION_STATUS[session.status]
                     return (
                       <TableRow key={session.id}>
@@ -178,7 +189,7 @@ export default function BatchesDashboard() {
                                 search: `?batch_id=${session.batch?.id ?? ""}&otdr_id=${session.otdr_device?.id ?? ""}`,
                               }}
                             >
-                              {session.status === 2 ? "Open" : "Start Working"}
+                              Start Working
                               <Play data-icon="inline-end" />
                             </Link>
                           </Button>

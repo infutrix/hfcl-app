@@ -8,11 +8,13 @@ import type {
   BatchSearchResponse,
   BatchSearchScope,
   CableProfile,
+  Customer,
   OperatorBatchesResponse,
   OperatorDashboardStats,
   SaveBatchFiberLengthAndIorPayload,
   SaveBatchFiberTestingDataPayload,
   SfgStage,
+  UpdateBatchPayload,
   VernierResponse,
 } from "../types/cable"
 
@@ -46,6 +48,27 @@ export default class Cable {
 
   static async getBatch(id: number): Promise<Batch> {
     return await apiCms.get(`/batches/${id}`)
+  }
+
+  /**
+   * Creates the batch for the logged-in tester, or opens it if it is theirs or nobody holds it.
+   * Rejects with a BatchInUseError when another tester holds it, unless take_over is set.
+   */
+  static async startBatch(data: { batch_name: string; take_over?: boolean }): Promise<Batch> {
+    return await apiCms.post("/batches/start", data)
+  }
+
+  static async updateBatch(id: number, data: UpdateBatchPayload): Promise<Batch> {
+    return await apiCms.patch(`/batches/${id}`, data)
+  }
+
+  static async getAllCustomers(): Promise<Customer[]> {
+    return await apiCms.get("/customers")
+  }
+
+  /** Only the name is required; the admin can fill in the rest later. */
+  static async createCustomer(data: { name: string }): Promise<Customer> {
+    return await apiCms.post("/customers", data)
   }
 
   static async getAllSfgStages(): Promise<SfgStage[]> {
