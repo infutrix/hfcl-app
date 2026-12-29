@@ -97,7 +97,6 @@ export default function Login() {
                       render={({ field }) => (
                         <InputGroupInput
                           id="email"
-                          placeholder="you@hfcl.com"
                           aria-invalid={!!errors.email || undefined}
                           aria-describedby={errors.email ? "email-error" : undefined}
                           {...field}
