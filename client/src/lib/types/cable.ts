@@ -263,17 +263,6 @@ export type Customer = {
   status: boolean
 }
 
-/** mine: batches the tester picked up. available: set-up batches nobody has picked up yet. */
-export type BatchSearchScope = "mine" | "available"
-
-export type BatchSearchResponse = {
-  items: Batch[]
-  total: number
-  page: number
-  limit: number
-  has_more: boolean
-}
-
 export type SfgStage = {
   id: number
   name: string
