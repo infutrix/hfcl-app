@@ -23,7 +23,6 @@ import {
   Lock,
   LogOut,
   MonitorPlay,
-  Pencil,
   Printer,
   Save,
 } from "lucide-react"
@@ -74,7 +73,7 @@ import { compressForUpload } from "@/lib/image-compression"
 import { printSticker } from "@/lib/print-sticker"
 import { format } from "date-fns"
 import { cn } from "@/lib/utils"
-import { OK_NOT_OK, type BatchCablePhysicalParametersPayload, type FiberWavelength } from "@/lib/types/cable"
+import { OK_NOT_OK, type BatchCablePhysicalParametersPayload } from "@/lib/types/cable"
 import { readAppliedFilter, readTestMode, writeAppliedFilter, writeTestMode, type TestMode } from "@/lib/qa-preferences"
 import { useSearchParams } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
@@ -105,11 +104,6 @@ export default function QaDashboard() {
   // AI mode: the AI reads which fiber was tested. Manual mode: the tester picks the fiber in the table.
   const [testMode, setTestMode] = useState<TestMode>("AI")
   const [selectedFiberId, setSelectedFiberId] = useState<number | null>(null)
-  const [editingFiber, setEditingFiber] = useState<{
-    id: number
-    fiber_number: number
-    values: Record<string, string>
-  } | null>(null)
   // Latest captured photo: compressed copy for the preview box, original for the full view.
   const [capturedImage, setCapturedImage] = useState<{ previewUrl: string; fullUrl: string } | null>(null)
   const [isImageOpen, setIsImageOpen] = useState(false)
@@ -410,30 +404,6 @@ export default function QaDashboard() {
       useDetected ? detectedAttribute1 : currentAttribute1,
       useDetected ? detectedAttribute2 : currentAttribute2
     )
-  }
-
-  /** Manual correction of a fiber's saved readings; recorded as a new test attempt without an AI reading. */
-  const handleSaveFiberEdit = async () => {
-    if (!editingFiber) return
-    await saveBatchFiberTestingData.mutateAsync({
-      fibre_id: editingFiber.id,
-      image: null,
-      fiber_wavelengths: Object.entries(editingFiber.values).map(([wavelength_nm, value]) => ({
-        wavelength_nm,
-        measured_value: value.trim(),
-      })),
-    })
-    setLastTestedFiberId(editingFiber.id)
-    setEditingFiber(null)
-  }
-
-  const openFiberEdit = (row: { id: number; fiber_number: number; fiber_wavelengths: FiberWavelength[] }) => {
-    const values: Record<string, string> = {}
-    for (const config of selectedCableProfile?.wavelength_configs ?? []) {
-      const saved = row.fiber_wavelengths.find((w) => parseInt(w.wavelength_nm) === config.wavelength)
-      values[String(config.wavelength)] = saved?.measured_value ?? ""
-    }
-    setEditingFiber({ id: row.id, fiber_number: row.fiber_number, values })
   }
 
   const changeTestMode = (mode: TestMode) => {
@@ -1180,18 +1150,18 @@ export default function QaDashboard() {
                         <TableRow className="sticky top-0 bg-muted hover:bg-muted">
                           {selectedFiltersFiberTestingData?.headers.map((header) => {
                             const range = wavelengthLimitLabel(header.key)
+                            const isTestCount = header.key === "testing_counter"
                             return (
-                              <TableHead className={cn("px-2 py-1 text-xs", range ? "h-auto" : "h-7")} key={header.key}>
-                                {header.label}
-                                {range && <div className="font-normal text-muted-foreground">{range}</div>}
+                              <TableHead
+                                className={cn("px-2 py-1 text-xs", range ? "h-auto" : "h-7", isTestCount && "w-px text-center")}
+                                title={isTestCount ? header.label : undefined}
+                                key={header.key}
+                              >
+                                {isTestCount ? "Tests" : header.label}
+                                {range && <div className="font-normal whitespace-normal text-muted-foreground">{range}</div>}
                               </TableHead>
                             )
                           })}
-                          {testMode === "MANUAL" && (
-                            <TableHead className="h-7 px-2 py-1 text-xs">
-                              <span className="sr-only">Edit readings</span>
-                            </TableHead>
-                          )}
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -1236,7 +1206,7 @@ export default function QaDashboard() {
                                     readOnly
                                     aria-label={`${wavelength.wavelength_nm} nm loss, ${status.replace("_", " ")}`}
                                     className={cn(
-                                      "h-6 px-2 py-1 text-xs",
+                                      "h-6 w-18 px-2 py-1 text-xs tabular-nums",
                                       status === "in_range" &&
                                         "border-success/60 bg-success/10 font-medium text-success",
                                       status === "out_of_range" &&
@@ -1247,23 +1217,7 @@ export default function QaDashboard() {
                                 </TableCell>
                               )
                             })}
-                            <TableCell className="h-6 px-2 py-1 text-xs">{row.testing_counter}</TableCell>
-                            {testMode === "MANUAL" && (
-                              <TableCell className="h-6 px-2 py-1 text-xs">
-                                <Button
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  aria-label={`Edit the readings of fiber ${row.fiber_number}`}
-                                  title="Edit readings"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    openFiberEdit(row)
-                                  }}
-                                >
-                                  <Pencil />
-                                </Button>
-                              </TableCell>
-                            )}
+                            <TableCell className="h-6 px-2 py-1 text-center text-xs tabular-nums">{row.testing_counter}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -1994,73 +1948,6 @@ export default function QaDashboard() {
               className="max-h-[75vh] w-full rounded-md object-contain"
             />
           )}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={!!editingFiber}
-        onOpenChange={(open) => {
-          if (!open) setEditingFiber(null)
-        }}
-      >
-        <DialogContent>
-          <form
-            className="flex flex-col gap-4"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void handleSaveFiberEdit()
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle>Edit fiber {editingFiber?.fiber_number} readings</DialogTitle>
-              <DialogDescription>
-                Correct the loss values for this fiber. The change is saved as a new test attempt under your name.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="flex flex-col gap-3">
-              {editingFiber &&
-                Object.entries(editingFiber.values).map(([nm, value]) => {
-                  const invalid = value.trim() !== "" && !Number.isFinite(Number(value))
-                  const range = wavelengthLimitLabel(`wavelength:${nm}`)
-                  return (
-                    <div key={nm} className="grid grid-cols-3 items-center gap-2">
-                      <label htmlFor={`edit-${nm}`} className="text-xs font-medium">
-                        {nm} nm
-                        {range && <span className="block font-normal text-muted-foreground">{range}</span>}
-                      </label>
-                      <Input
-                        id={`edit-${nm}`}
-                        inputMode="decimal"
-                        className="col-span-2"
-                        aria-invalid={invalid || undefined}
-                        value={value}
-                        onChange={(e) =>
-                          setEditingFiber((prev) =>
-                            prev ? { ...prev, values: { ...prev.values, [nm]: e.target.value } } : prev
-                          )
-                        }
-                      />
-                    </div>
-                  )
-                })}
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setEditingFiber(null)}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={
-                  saveBatchFiberTestingData.isPending ||
-                  !editingFiber ||
-                  Object.values(editingFiber.values).some((v) => v.trim() !== "" && !Number.isFinite(Number(v)))
-                }
-              >
-                {saveBatchFiberTestingData.isPending && <Loader2 className="animate-spin" />}
-                Save readings
-              </Button>
-            </DialogFooter>
-          </form>
         </DialogContent>
       </Dialog>
     </div>
