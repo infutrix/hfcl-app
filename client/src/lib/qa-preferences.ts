@@ -28,6 +28,7 @@ function write(key: string, value: unknown) {
 }
 
 const modeKey = (userId: number) => `hfcl.qa.mode.${userId}`
+const otdrKey = (userId: number) => `hfcl.qa.otdr.${userId}`
 const filterKey = (userId: number, sessionId: number) => `hfcl.qa.filter.${userId}.${sessionId}`
 
 export function readTestMode(userId: number): TestMode {
@@ -36,6 +37,15 @@ export function readTestMode(userId: number): TestMode {
 
 export function writeTestMode(userId: number, mode: TestMode) {
   write(modeKey(userId), mode)
+}
+
+/** The OTDR device id the tester picked last, as the Select's string value. */
+export function readLastOtdr(userId: number): string | null {
+  return read<string>(otdrKey(userId))
+}
+
+export function writeLastOtdr(userId: number, otdrId: string) {
+  write(otdrKey(userId), otdrId)
 }
 
 /** Last filter the tester applied in this testing session (one session per batch). */

@@ -74,7 +74,15 @@ import { printSticker } from "@/lib/print-sticker"
 import { format } from "date-fns"
 import { cn } from "@/lib/utils"
 import { OK_NOT_OK, type BatchCablePhysicalParametersPayload } from "@/lib/types/cable"
-import { readAppliedFilter, readTestMode, writeAppliedFilter, writeTestMode, type TestMode } from "@/lib/qa-preferences"
+import {
+  readAppliedFilter,
+  readLastOtdr,
+  readTestMode,
+  writeAppliedFilter,
+  writeLastOtdr,
+  writeTestMode,
+  type TestMode,
+} from "@/lib/qa-preferences"
 import { useSearchParams } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
 import { BatchSetup } from "@/components/batch-setup"
@@ -129,8 +137,10 @@ export default function QaDashboard() {
   const sfgStage = selectedBatch?.sfg_stage?.id.toString() ?? ""
   const cableProfile = selectedBatch?.cable_profile?.id.toString() ?? ""
   const fiberType = selectedBatch?.fiber_type ?? ""
+  // The session (and so the losses table) opens only once all of these are set, the OTDR included.
   const missingBatchConfig = selectedBatch
     ? [
+        !otdr && "OTDR No.",
         !selectedBatch.sfg_stage && "SFG stage",
         !selectedBatch.cable_profile && "cable profile",
         !selectedBatch.fiber_type && "fiber type",
@@ -588,6 +598,15 @@ export default function QaDashboard() {
     .filter(Boolean)
     .join(" / ")
 
+  // A batch typed in by number has no OTDR in the link: pick the tester's last OTDR, or the only one.
+  useEffect(() => {
+    if (otdr || !currentUser?.id || !otdrDevices?.length) return
+    const ids = otdrDevices.map((device) => device.id.toString())
+    const last = readLastOtdr(currentUser.id)
+    if (last && ids.includes(last)) setOtdr(last)
+    else if (ids.length === 1) setOtdr(ids[0])
+  }, [otdr, currentUser?.id, otdrDevices])
+
   // Each tester keeps their own AI/Manual choice.
   useEffect(() => {
     if (currentUser?.id) setTestMode(readTestMode(currentUser.id))
@@ -814,7 +833,13 @@ export default function QaDashboard() {
               <div className="grid grid-cols-10 items-center gap-2">
                 <label className="col-span-2 font-medium text-foreground">OTDR No.</label>
                 <div className="col-span-8">
-                  <Select value={otdr} onValueChange={setOtdr}>
+                  <Select
+                      value={otdr}
+                      onValueChange={(value) => {
+                        setOtdr(value)
+                        if (currentUser?.id) writeLastOtdr(currentUser.id, value)
+                      }}
+                    >
                     <SelectTrigger disabled={isOtdrDevicesPending} className="w-full">
                       <SelectValue placeholder="Select OTDR" />
                     </SelectTrigger>
