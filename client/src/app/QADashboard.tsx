@@ -1,7 +1,9 @@
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { Separator } from "@/components/ui/separator"
+import { AppHeader, PageHeader, UserInfo } from "@/components/app-header"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import {
   Select,
@@ -72,13 +74,7 @@ import { printSticker } from "@/lib/print-sticker"
 import { format } from "date-fns"
 import { cn } from "@/lib/utils"
 import { OK_NOT_OK, type BatchCablePhysicalParametersPayload, type FiberWavelength } from "@/lib/types/cable"
-import {
-  readAppliedFilter,
-  readTestMode,
-  writeAppliedFilter,
-  writeTestMode,
-  type TestMode,
-} from "@/lib/qa-preferences"
+import { readAppliedFilter, readTestMode, writeAppliedFilter, writeTestMode, type TestMode } from "@/lib/qa-preferences"
 import { useSearchParams } from "react-router-dom"
 import { useQueryClient } from "@tanstack/react-query"
 import { BatchSetup } from "@/components/batch-setup"
@@ -504,11 +500,11 @@ export default function QaDashboard() {
     }
 
     if (otdrStatus.state === "connected") {
-      return "default" as const
+      return "success" as const
     }
 
     if (otdrStatus.state === "connecting") {
-      return "secondary" as const
+      return "info" as const
     }
 
     return "destructive" as const
@@ -746,9 +742,7 @@ export default function QaDashboard() {
   useEffect(() => {
     if (uniqueAttribute1_values && uniqueAttribute1_values.length && !selectedFilters.attribute1_value) {
       const saved =
-        currentUser?.id && batchCableProfileLinkId
-          ? readAppliedFilter(currentUser.id, batchCableProfileLinkId)
-          : null
+        currentUser?.id && batchCableProfileLinkId ? readAppliedFilter(currentUser.id, batchCableProfileLinkId) : null
       const savedRows =
         saved?.attribute1_value &&
         batchFiberTestingData?.rows.filter(
@@ -818,93 +812,103 @@ export default function QaDashboard() {
   }, [otdr, batch])
 
   return (
-    <div className="grid grid-cols-12 gap-2 px-2 py-4">
-      <div className="col-span-4 space-y-2">
-        <div className="mb-8 flex justify-between">
-          <div className="flex flex-col gap-2">
-            <h1 className="text-lg font-bold">
-              Hai{" "}
-              <span className="underline">
-                {currentUser?.first_name} {currentUser?.last_name}
-              </span>
-              👋
-            </h1>
-            <Badge className="bg-green-600 text-xs">{currentUser?.userRole.role}</Badge>
-          </div>
-          <div className="flex flex-row gap-2">
-            <Button variant="secondary" onClick={() => (window.location.href = "/dashboard")}>
-              Back <ArrowLeft size={16} />
-            </Button>
-            <Button variant="destructive" onClick={logout}>
-              Logout <LogOut size={16} />
-            </Button>
-          </div>
-        </div>
-        <Card className="relative overflow-visible rounded-none border border-muted-foreground p-4 ring-0">
-          <h2 className="absolute -top-2 bg-background text-sm font-semibold">OTDR Connectivity</h2>
-          <div className="space-y-2">
-            <Badge variant={connectionBadgeVariant}>
-              {isStatusLoading ? "Loading" : otdrStatus?.state ? otdrStatus.state : "Unknown"}
-            </Badge>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-2 font-medium text-foreground">OTDR No.</label>
-              <div className="col-span-8">
-                <Select value={otdr} onValueChange={setOtdr}>
-                  <SelectTrigger disabled={isOtdrDevicesPending} className="w-full">
-                    <SelectValue placeholder="Select OTDR" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectLabel>OTDR Devices</SelectLabel>
-                      {otdrDevices?.map((device, id) => (
-                        <SelectItem key={id} value={device.id.toString()}>
-                          {device.device_name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-2 font-medium text-foreground">OTDR IP/Port</label>
-              <div className="col-span-5 grid grid-cols-3 gap-2">
-                <Input readOnly className="col-span-2" placeholder="192.168.1.38" value={"192.168.1.38"} />
-                <Input readOnly className="col-span-1" placeholder="2283" value={"2283"} />
-              </div>
-              <Button
-                disabled={connectOtdr.isPending}
-                onClick={otdrStatus?.state === "connected" ? handleDisconnect : handleConnect}
-                variant={otdrStatus?.state === "connected" ? "destructive" : "default"}
-                className="col-span-3 h-8 w-full text-xs"
-              >
-                {otdrStatus?.state === "connected" ? "Disconnect" : "Connect"}
-                <EthernetPort />
-              </Button>
-            </div>
-          </div>
-        </Card>
-        <Card className="relative overflow-visible rounded-none border border-muted-foreground p-4 ring-0">
-          <h2 className="absolute -top-2 bg-background text-sm font-semibold">Batch Details</h2>
-          <div className="space-y-2">
-            {/* Keyed so the batch number box starts again from the batch that is open. */}
-            <BatchSetup
-              key={selectedBatch?.id ?? "new"}
-              batch={selectedBatch}
-              currentUserId={currentUser?.id}
-              onOpen={(opened) => {
-                queryClient.setQueryData(["batches", opened.id], opened)
-                setBatchCableProfileLinkId(undefined)
-                setBatch(opened.id.toString())
-              }}
-              onProfileChanged={() => setBatchCableProfileLinkId(undefined)}
-            />
-            {missingBatchConfig.length > 0 && batchHeldByMe && (
-              <p className="text-xs text-destructive">
-                Pick the {missingBatchConfig.join(", ")} to start testing this batch.
-              </p>
-            )}
-            {/* <div className="grid grid-cols-10 items-center gap-2">
+    <div className="flex min-h-svh flex-col">
+      <AppHeader crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "QA Testing" }]}>
+        <UserInfo
+          name={[currentUser?.first_name, currentUser?.last_name].filter(Boolean).join(" ")}
+          role={currentUser?.userRole.role}
+        />
+        <Button variant="outline" onClick={() => (window.location.href = "/dashboard")}>
+          <ArrowLeft data-icon="inline-start" />
+          Back
+        </Button>
+        <Button variant="destructive" onClick={logout}>
+          Logout
+          <LogOut data-icon="inline-end" />
+        </Button>
+      </AppHeader>
+      <div className="flex flex-1 flex-col gap-4 p-4">
+        <PageHeader
+          title="QA Testing"
+          description={
+            selectedBatch
+              ? `Testing batch ${selectedBatch.batch}. Press Space to run the loss test.`
+              : "Connect the OTDR and open a batch to start testing. Press Space to run the loss test."
+          }
+        />
+        <div className="grid grid-cols-12 gap-3">
+          <div className="col-span-4 flex flex-col gap-3">
+            <Card size="sm">
+              <CardHeader>
+                <CardTitle>OTDR Connectivity</CardTitle>
+                <CardAction>
+                  <Badge variant={connectionBadgeVariant} className="capitalize">
+                    {isStatusLoading ? "Loading" : otdrStatus?.state ? otdrStatus.state : "Unknown"}
+                  </Badge>
+                </CardAction>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-2">
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-2 font-medium text-foreground">OTDR No.</label>
+                  <div className="col-span-8">
+                    <Select value={otdr} onValueChange={setOtdr}>
+                      <SelectTrigger disabled={isOtdrDevicesPending} className="w-full">
+                        <SelectValue placeholder="Select OTDR" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectLabel>OTDR Devices</SelectLabel>
+                          {otdrDevices?.map((device, id) => (
+                            <SelectItem key={id} value={device.id.toString()}>
+                              {device.device_name}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-2 font-medium text-foreground">OTDR IP/Port</label>
+                  <div className="col-span-5 grid grid-cols-3 gap-2">
+                    <Input readOnly className="col-span-2" placeholder="192.168.1.38" value={"192.168.1.38"} />
+                    <Input readOnly className="col-span-1" placeholder="2283" value={"2283"} />
+                  </div>
+                  <Button
+                    disabled={connectOtdr.isPending}
+                    onClick={otdrStatus?.state === "connected" ? handleDisconnect : handleConnect}
+                    variant={otdrStatus?.state === "connected" ? "destructive" : "default"}
+                    className="col-span-3 h-8 w-full text-xs"
+                  >
+                    {otdrStatus?.state === "connected" ? "Disconnect" : "Connect"}
+                    <EthernetPort data-icon="inline-end" />
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+            <Card size="sm">
+              <CardHeader>
+                <CardTitle>Batch Details</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-2">
+                {/* Keyed so the batch number box starts again from the batch that is open. */}
+                <BatchSetup
+                  key={selectedBatch?.id ?? "new"}
+                  batch={selectedBatch}
+                  currentUserId={currentUser?.id}
+                  onOpen={(opened) => {
+                    queryClient.setQueryData(["batches", opened.id], opened)
+                    setBatchCableProfileLinkId(undefined)
+                    setBatch(opened.id.toString())
+                  }}
+                  onProfileChanged={() => setBatchCableProfileLinkId(undefined)}
+                />
+                {missingBatchConfig.length > 0 && batchHeldByMe && (
+                  <p className="text-xs text-destructive">
+                    Pick the {missingBatchConfig.join(", ")} to start testing this batch.
+                  </p>
+                )}
+                {/* <div className="grid grid-cols-10 items-center gap-2">
               <label className="col-span-2 font-medium text-foreground">
                 Color/Coding
               </label>
@@ -923,961 +927,988 @@ export default function QaDashboard() {
                 </Select>
               </div>
             </div> */}
-          </div>
-        </Card>
-        <Card className="relative overflow-visible rounded-none border border-muted-foreground p-4 ring-0">
-          <h2 className="absolute -top-2 bg-background text-sm font-semibold">Current Profile Under Progress</h2>
-          <div className="space-y-2">
-            <div className="grid grid-cols-10 items-center gap-2">
-              {selectedCableProfile?.colorProfile.cable_type === "IBR" && (
-                <>
-                  <label className="col-span-2 font-medium text-foreground">Strand Count</label>
-                  <Input className="col-span-8" value={selectedCableProfile?.colorProfile.strandCount} readOnly />
-                  <label className="col-span-2 font-medium text-foreground">Ribbon Count</label>
-                  <Input className="col-span-8" value={selectedCableProfile?.colorProfile.ribbonCount} readOnly />
-                  <label className="col-span-2 font-medium text-foreground">Fiber Count</label>
-                  <Input className="col-span-8" value={selectedCableProfile?.colorProfile.fiberCount} readOnly />
-                  <label className="col-span-2 font-medium text-foreground">Total Fibers</label>
-                  <Input className="col-span-8" value={selectedCableProfile?.colorProfile.totalFibers} readOnly />
-                </>
-              )}
-              {selectedCableProfile?.colorProfile.cable_type === "FLAT_RIBBON" && (
-                <>
-                  <label className="col-span-2 font-medium text-foreground">Ribbon Count</label>
-                  <Input className="col-span-8" value={selectedCableProfile?.colorProfile.ribbonCount} readOnly />
-                  <label className="col-span-2 font-medium text-foreground">Fiber Count</label>
-                  <Input className="col-span-8" value={selectedCableProfile?.colorProfile.fiberCount} readOnly />
-                  <label className="col-span-2 font-medium text-foreground">Total Fibers</label>
-                  <Input className="col-span-8" value={selectedCableProfile?.colorProfile.totalFibers} readOnly />
-                </>
-              )}
-              {selectedCableProfile?.colorProfile.cable_type === "MULTI_TUBE" && (
-                <>
-                  <label className="col-span-2 font-medium text-foreground">Tube Count</label>
-                  <Input className="col-span-8" value={selectedCableProfile?.colorProfile.tubeCount} readOnly />
-                  <label className="col-span-2 font-medium text-foreground">Fiber Count</label>
-                  <Input className="col-span-8" value={selectedCableProfile?.colorProfile.fiberCount} readOnly />
-                  <label className="col-span-2 font-medium text-foreground">Total Fibers</label>
-                  <Input className="col-span-8" value={selectedCableProfile?.colorProfile.totalFibers} readOnly />
-                </>
-              )}
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <div className="col-span-2" />
-              {selectedCableProfile?.wavelength_configs.map((config, id) => (
-                <div className="col-span-2" key={id}>
-                  <label className="col-span-2 font-medium text-foreground">{config.wavelength}(nm)</label>
-                </div>
-              ))}
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              {selectedCableProfile && <label className="col-span-2 font-medium text-foreground">Loss (min)</label>}
-              {selectedCableProfile?.wavelength_configs.map((config, id) => (
-                <Input className="col-span-2" key={id} value={config.min_attenuation} readOnly />
-              ))}
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              {selectedCableProfile && <label className="col-span-2 font-medium text-foreground">Loss (max)</label>}
-              {selectedCableProfile?.wavelength_configs.map((config, id) => (
-                <Input className="col-span-2" key={id} value={config.max_attenuation} readOnly />
-              ))}
-            </div>
-          </div>
-        </Card>
-        <Card className="relative overflow-visible rounded-none border border-muted-foreground p-4 ring-0">
-          <h2 className="absolute -top-2 bg-background text-sm font-semibold">OTDR Testing</h2>
-          <div className="space-y-2">
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-2 font-medium text-foreground">OTDR Length (km)</label>
-              <Input
-                readOnly
-                className="col-span-6"
-                value={batchFiberTestingData?.batch_cable_profile.otdr_length_km ?? ""}
-              />
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-2 font-medium text-foreground">IOR</label>
-              {selectedCableProfile?.wavelength_configs.map((config, id) => (
-                <div className="col-span-2" key={id}>
-                  <label className="col-span-2 font-medium text-foreground">{config.wavelength}(nm)</label>
-                </div>
-              ))}
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-2 font-medium text-foreground">Fiber</label>
-              {selectedCableProfile?.wavelength_configs.map((config, id) => (
-                <Input
-                  key={id}
-                  readOnly
-                  value={
-                    batchFiberTestingData?.batch_cable_profile.wavelength_testing.find(
-                      (e) => parseInt(e.ior_value_in_nm) === config.wavelength
-                    )?.fiber_value ?? ""
-                  }
-                  id={config.wavelength.toString()}
-                  className="col-span-2"
-                />
-              ))}
-              <Button
-                onClick={handleStartTestingLengthAndIor}
-                disabled={
-                  otdrStatus?.state !== "connected" ||
-                  !checkIfAllSelected ||
-                  runSkippyMetricsWithImage.isPending ||
-                  isBatchFiberTestingDataLoading ||
-                  isSaveBatchCableProfileLinkPending ||
-                  isBatchFiberTestingDataLoading
-                }
-                className="col-span-2 h-8 w-full text-xs"
-              >
-                Test <MonitorPlay />
-              </Button>
-            </div>
-          </div>
-        </Card>
-      </div>
-      <div className="col-span-5 space-y-2">
-        <Card className="relative h-full overflow-visible rounded-none border border-muted-foreground p-4 ring-0">
-          <h2 className="absolute -top-2 bg-background text-sm font-semibold">OTDR Losses Testing</h2>
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                value={testMode}
-                aria-label="Test mode"
-                onValueChange={(value) => {
-                  if (value) changeTestMode(value as TestMode)
-                }}
-              >
-                <ToggleGroupItem value="AI">AI mode</ToggleGroupItem>
-                <ToggleGroupItem value="MANUAL">Manual mode</ToggleGroupItem>
-              </ToggleGroup>
-              <span className="text-xs text-muted-foreground">
-                {testMode === "AI"
-                  ? "The AI reads which fiber is under test."
-                  : selectedFiber
-                    ? `Next test is saved to fiber ${selectedFiber.fiber_number}.`
-                    : "Click a fiber in the table, then press Test."}
-              </span>
-            </div>
-            <div className="flex gap-2">
-              <div className="flex flex-1 flex-col gap-2">
-                {import.meta.env.DEV && (
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-muted-foreground">
-                      Dev mode: attach image (no camera server), sent to the AI server compressed
-                    </label>
-                    <Input
-                      type="file"
-                      accept="image/*"
-                      className="h-8 text-xs"
-                      onChange={(e) => setDevTestImage(e.target.files?.[0] ?? null)}
-                    />
-                  </div>
-                )}
-                <Button
-                  onClick={handleStartTestingLosses}
-                  disabled={isLossTestDisabled}
-                  title="Shortcut: Space"
-                  className="h-8 w-full text-xs"
-                >
-                  {runSkippyMetricsWithImage.isPending || runSkippyMetricsWithUploadedImage.isPending
-                    ? "Testing..."
-                    : testMode === "MANUAL" && selectedFiber
-                      ? `Test fiber ${selectedFiber.fiber_number}`
-                      : "Test"}{" "}
-                  <MonitorPlay />
-                </Button>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!capturedImage}
-                onClick={() => setIsImageOpen(true)}
-                title={capturedImage ? "Captured photo: click to view full size" : "No photo captured yet"}
-                aria-label="View the captured fiber photo"
-                className="h-auto w-28 shrink-0 overflow-hidden p-0"
-              >
-                {capturedImage ? (
-                  <img src={capturedImage.previewUrl} alt="Captured fiber" className="h-full w-full object-cover" />
-                ) : (
-                  <span className="flex flex-col items-center gap-1 text-muted-foreground">
-                    <ImageIcon />
-                    No photo
-                  </span>
-                )}
-              </Button>
-            </div>
-            {testMode === "AI" && batchFiberTestingData && appliedGroupLabel && (
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                {appliedGroup.state === "locked" && <Lock className="size-3" />}
-                {appliedGroup.state === "fresh" &&
-                  `The first test applies the group the AI reads (now showing ${appliedGroupLabel}).`}
-                {appliedGroup.state === "locked" &&
-                  `Locked to ${appliedGroupLabel}: ${appliedGroup.tested} of ${appliedGroup.total} fibers tested. The group can change once all are tested.`}
-                {appliedGroup.state === "complete" &&
-                  `All ${appliedGroup.total} fibers in ${appliedGroupLabel} are tested. The next test can switch group.`}
-              </p>
-            )}
-            {(isBatchFiberTestingDataLoading || isOpeningSession) && <Loader2 className="m-auto size-5 animate-spin" />}
-
-            {selectedFiltersFiberTestingData && !isOpeningSession && !isBatchFiberTestingDataLoading && (
-              <>
-                <div className="grid grid-cols-1 gap-2">
-                  <div className="pb-1">
-                    <ToggleGroup
-                      type="single"
-                      value={selectedFilters.attribute1_value}
-                      defaultValue={uniqueAttribute1_values?.[0]}
-                      className="flex-wrap"
-                      onValueChange={(value) => {
-                        if (!value) {
-                          return
-                        }
-                        setSelectedFilters((prev) => ({ ...prev, attribute1_value: value }))
-                      }}
-                    >
-                      {uniqueAttribute1_values?.map((value, id) => (
-                        <ToggleGroupItem variant={"outline"} key={id} value={value} aria-label={`Toggle ${value}`}>
-                          {value}
-                        </ToggleGroupItem>
-                      ))}
-                    </ToggleGroup>
-                  </div>
-                  <div className="h-0.5 w-full bg-muted-foreground"></div>
-                  {selectedCableProfile?.colorProfile.cable_type != "FLAT_RIBBON" && (
-                    <div className="pb-1">
-                      <ToggleGroup
-                        type="single"
-                        className="flex-wrap"
-                        value={selectedFilters.attribute2_value}
-                        defaultValue={uniqueAttribute2_values?.[0]}
-                        onValueChange={(value) => {
-                          if (!value) {
-                            return
-                          }
-                          setSelectedFilters((prev) => ({ ...prev, attribute2_value: value }))
-                        }}
-                      >
-                        {uniqueAttribute2_values?.map((value, id) => (
-                          <ToggleGroupItem variant={"outline"} key={id} value={value} aria-label={`Toggle ${value}`}>
-                            {value}
-                          </ToggleGroupItem>
-                        ))}
-                      </ToggleGroup>
-                    </div>
+              </CardContent>
+            </Card>
+            <Card size="sm">
+              <CardHeader>
+                <CardTitle>Current Profile Under Progress</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-2">
+                <div className="grid grid-cols-10 items-center gap-2">
+                  {selectedCableProfile?.colorProfile.cable_type === "IBR" && (
+                    <>
+                      <label className="col-span-2 font-medium text-foreground">Strand Count</label>
+                      <Input className="col-span-8" value={selectedCableProfile?.colorProfile.strandCount} readOnly />
+                      <label className="col-span-2 font-medium text-foreground">Ribbon Count</label>
+                      <Input className="col-span-8" value={selectedCableProfile?.colorProfile.ribbonCount} readOnly />
+                      <label className="col-span-2 font-medium text-foreground">Fiber Count</label>
+                      <Input className="col-span-8" value={selectedCableProfile?.colorProfile.fiberCount} readOnly />
+                      <label className="col-span-2 font-medium text-foreground">Total Fibers</label>
+                      <Input className="col-span-8" value={selectedCableProfile?.colorProfile.totalFibers} readOnly />
+                    </>
+                  )}
+                  {selectedCableProfile?.colorProfile.cable_type === "FLAT_RIBBON" && (
+                    <>
+                      <label className="col-span-2 font-medium text-foreground">Ribbon Count</label>
+                      <Input className="col-span-8" value={selectedCableProfile?.colorProfile.ribbonCount} readOnly />
+                      <label className="col-span-2 font-medium text-foreground">Fiber Count</label>
+                      <Input className="col-span-8" value={selectedCableProfile?.colorProfile.fiberCount} readOnly />
+                      <label className="col-span-2 font-medium text-foreground">Total Fibers</label>
+                      <Input className="col-span-8" value={selectedCableProfile?.colorProfile.totalFibers} readOnly />
+                    </>
+                  )}
+                  {selectedCableProfile?.colorProfile.cable_type === "MULTI_TUBE" && (
+                    <>
+                      <label className="col-span-2 font-medium text-foreground">Tube Count</label>
+                      <Input className="col-span-8" value={selectedCableProfile?.colorProfile.tubeCount} readOnly />
+                      <label className="col-span-2 font-medium text-foreground">Fiber Count</label>
+                      <Input className="col-span-8" value={selectedCableProfile?.colorProfile.fiberCount} readOnly />
+                      <label className="col-span-2 font-medium text-foreground">Total Fibers</label>
+                      <Input className="col-span-8" value={selectedCableProfile?.colorProfile.totalFibers} readOnly />
+                    </>
                   )}
                 </div>
-                <div className="max-h-148 overflow-x-auto border border-muted-foreground ring-0">
-                  <Table className="border text-xs">
-                    <TableHeader>
-                      <TableRow className="sticky top-0 bg-blue-100 dark:bg-blue-950">
-                        {selectedFiltersFiberTestingData?.headers.map((header) => {
-                          const range = wavelengthLimitLabel(header.key)
-                          return (
-                            <TableHead className={cn("px-2 py-1 text-xs", range ? "h-auto" : "h-7")} key={header.key}>
-                              {header.label}
-                              {range && <div className="font-normal text-muted-foreground">{range}</div>}
-                            </TableHead>
-                          )
-                        })}
-                        {testMode === "MANUAL" && (
-                          <TableHead className="h-7 px-2 py-1 text-xs">
-                            <span className="sr-only">Edit readings</span>
-                          </TableHead>
-                        )}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {selectedFiltersFiberTestingData?.rows.map((row, i) => (
-                        <TableRow
-                          key={i}
-                          ref={row.id === lastTestedFiberId ? lastTestedRowRef : undefined}
-                          onClick={testMode === "MANUAL" ? () => setSelectedFiberId(row.id) : undefined}
-                          aria-selected={testMode === "MANUAL" ? row.id === selectedFiberId : undefined}
-                          className={cn(
-                            i % 2 === 0 ? "bg-blue-50 dark:bg-blue-950/50" : "",
-                            row.id === lastTestedFiberId &&
-                              "bg-emerald-100 outline-2 -outline-offset-1 outline-emerald-500 dark:bg-emerald-950/60",
-                            testMode === "MANUAL" && "cursor-pointer",
-                            testMode === "MANUAL" &&
-                              row.id === selectedFiberId &&
-                              "bg-primary/15 outline-2 -outline-offset-1 outline-primary"
-                          )}
-                        >
-                          <TableCell className="h-6 px-2 py-1 text-xs font-medium">
-                            {row.fiber_number}
-                            {row.id === lastTestedFiberId && (
-                              <Badge
-                                variant="default"
-                                className="ml-1.5 h-4 bg-emerald-600 px-1 text-[9px] leading-none hover:bg-emerald-600"
-                              >
-                                Latest
-                              </Badge>
-                            )}
-                          </TableCell>
-
-                          <TableCell className="h-6 px-2 py-1 text-xs">{row.attribute1_value}</TableCell>
-
-                          <TableCell className="h-6 px-2 py-1 text-xs">{row.attribute2_value}</TableCell>
-
-                          {row?.attribute3_value && (
-                            <TableCell className="h-6 px-2 py-1 text-xs">{row?.attribute3_value}</TableCell>
-                          )}
-
-                          {row.fiber_wavelengths.map((wavelength, id) => {
-                            const status = readingStatus(wavelength, lossLimits)
-                            return (
-                              <TableCell className="h-6 px-2 py-1 text-xs" key={id}>
-                                <Input
-                                  readOnly
-                                  aria-label={`${wavelength.wavelength_nm} nm loss, ${status.replace("_", " ")}`}
-                                  className={cn(
-                                    "h-6 px-2 py-1 text-xs",
-                                    status === "in_range" && "border border-emerald-600 bg-emerald-500/15 font-medium",
-                                    status === "out_of_range" &&
-                                      "border border-destructive bg-destructive/15 font-medium text-destructive"
-                                  )}
-                                  value={wavelength.measured_value}
-                                />
-                              </TableCell>
-                            )
-                          })}
-                          <TableCell className="h-6 px-2 py-1 text-xs">{row.testing_counter}</TableCell>
-                          {testMode === "MANUAL" && (
-                            <TableCell className="h-6 px-2 py-1 text-xs">
-                              <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                aria-label={`Edit the readings of fiber ${row.fiber_number}`}
-                                title="Edit readings"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  openFiberEdit(row)
-                                }}
-                              >
-                                <Pencil />
-                              </Button>
-                            </TableCell>
-                          )}
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <div className="col-span-2" />
+                  {selectedCableProfile?.wavelength_configs.map((config, id) => (
+                    <div className="col-span-2" key={id}>
+                      <label className="col-span-2 font-medium text-foreground">{config.wavelength}(nm)</label>
+                    </div>
+                  ))}
                 </div>
-              </>
-            )}
-            {cableProfile && (
-              <>
-                <div className="grid grid-cols-7 items-center gap-2">
-                  <label className="col-span-1" />
-                  <label className="col-span-1 font-medium text-foreground">Tube ID</label>
-                  <label className="col-span-1 font-medium text-foreground">Tube OD</label>
-                  <label className="col-span-1 font-medium text-foreground">FRP</label>
-                  <label className="col-span-1 font-medium text-foreground">Inner</label>
-                  <label className="col-span-1 font-medium text-foreground">Outer</label>
-                  <label className="col-span-1 font-medium text-foreground">Cable Dia</label>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  {selectedCableProfile && <label className="col-span-2 font-medium text-foreground">Loss (min)</label>}
+                  {selectedCableProfile?.wavelength_configs.map((config, id) => (
+                    <Input className="col-span-2" key={id} value={config.min_attenuation} readOnly />
+                  ))}
                 </div>
-                <div className="grid grid-cols-7 items-center gap-2">
-                  <label className="col-span-1 font-medium text-foreground">(Min)</label>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  {selectedCableProfile && <label className="col-span-2 font-medium text-foreground">Loss (max)</label>}
+                  {selectedCableProfile?.wavelength_configs.map((config, id) => (
+                    <Input className="col-span-2" key={id} value={config.max_attenuation} readOnly />
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+            <Card size="sm">
+              <CardHeader>
+                <CardTitle>OTDR Testing</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-2">
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-2 font-medium text-foreground">OTDR Length (km)</label>
                   <Input
                     readOnly
-                    className="col-span-1"
-                    value={
-                      batchFiberTestingData?.colorProfile.physical_dimensions[0].find((d) => d.key === "ID")?.value ??
-                      ""
-                    }
-                  />
-                  <Input
-                    readOnly
-                    className="col-span-1"
-                    value={
-                      batchFiberTestingData?.colorProfile.physical_dimensions[0].find((d) => d.key === "OD")?.value ??
-                      ""
-                    }
-                  />
-                  <Input
-                    readOnly
-                    className="col-span-1"
-                    value={
-                      batchFiberTestingData?.colorProfile.physical_dimensions[0].find((d) => d.key === "FRP")?.value ??
-                      ""
-                    }
-                  />
-                  <Input
-                    readOnly
-                    className="col-span-1"
-                    value={
-                      batchFiberTestingData?.colorProfile.physical_dimensions[0].find((d) => d.key === "Inner")
-                        ?.value ?? ""
-                    }
-                  />
-                  <Input
-                    readOnly
-                    className="col-span-1"
-                    value={
-                      batchFiberTestingData?.colorProfile.physical_dimensions[0].find((d) => d.key === "Outer")
-                        ?.value ?? ""
-                    }
-                  />
-                  <Input
-                    readOnly
-                    className="col-span-1"
-                    value={
-                      batchFiberTestingData?.colorProfile.physical_dimensions[0].find((d) => d.key === "Cable dia")
-                        ?.value ?? ""
-                    }
+                    className="col-span-6"
+                    value={batchFiberTestingData?.batch_cable_profile.otdr_length_km ?? ""}
                   />
                 </div>
-                <div className="grid grid-cols-7 items-center gap-2">
-                  <label className="col-span-1 font-medium text-foreground">(Max)</label>
-                  <Input
-                    readOnly
-                    className="col-span-1"
-                    value={
-                      batchFiberTestingData?.colorProfile.physical_dimensions[1].find((d) => d.key === "ID")?.value ??
-                      ""
-                    }
-                  />
-                  <Input
-                    readOnly
-                    className="col-span-1"
-                    value={
-                      batchFiberTestingData?.colorProfile.physical_dimensions[1].find((d) => d.key === "OD")?.value ??
-                      ""
-                    }
-                  />
-                  <Input
-                    readOnly
-                    className="col-span-1"
-                    value={
-                      batchFiberTestingData?.colorProfile.physical_dimensions[1].find((d) => d.key === "FRP")?.value ??
-                      ""
-                    }
-                  />
-                  <Input
-                    readOnly
-                    className="col-span-1"
-                    value={
-                      batchFiberTestingData?.colorProfile.physical_dimensions[1].find((d) => d.key === "Inner")
-                        ?.value ?? ""
-                    }
-                  />
-                  <Input
-                    readOnly
-                    className="col-span-1"
-                    value={
-                      batchFiberTestingData?.colorProfile.physical_dimensions[1].find((d) => d.key === "Outer")
-                        ?.value ?? ""
-                    }
-                  />
-                  <Input
-                    readOnly
-                    className="col-span-1"
-                    value={
-                      batchFiberTestingData?.colorProfile.physical_dimensions[1].find((d) => d.key === "Cable dia")
-                        ?.value ?? ""
-                    }
-                  />
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-2 font-medium text-foreground">IOR</label>
+                  {selectedCableProfile?.wavelength_configs.map((config, id) => (
+                    <div className="col-span-2" key={id}>
+                      <label className="col-span-2 font-medium text-foreground">{config.wavelength}(nm)</label>
+                    </div>
+                  ))}
                 </div>
-                <div className="grid grid-cols-7 items-center gap-2">
-                  <label className="col-span-1 font-medium text-foreground">Remarks</label>
-                  <Input
-                    className="col-span-6 w-full"
-                    placeholder="OTDR Test Remarks"
-                    value={cablePhysicalParameters?.remark}
-                    onChange={(e) => setCablePhysicalParameters({ ...cablePhysicalParameters, remark: e.target.value })}
-                  />
-                </div>
-              </>
-            )}
-          </div>
-        </Card>
-      </div>
-      <div className="col-span-3 space-y-2">
-        <Card className="relative h-full overflow-visible rounded-none border border-muted-foreground p-4 ring-0">
-          <h2 className="absolute -top-2 bg-background text-sm font-semibold">Physical Parameters</h2>
-          <div className="space-y-2">
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">IEM</label>
-              <Input
-                className="col-span-7"
-                value={cablePhysicalParameters?.iem ?? ""}
-                onChange={(e) => setCablePhysicalParameters({ ...cablePhysicalParameters, iem: e.target.value })}
-              />
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">OEM/Length of SFG (m)</label>
-              <Input
-                className="col-span-7"
-                value={cablePhysicalParameters?.oem_length_of_sfg_m ?? ""}
-                onChange={(e) =>
-                  setCablePhysicalParameters({ ...cablePhysicalParameters, oem_length_of_sfg_m: e.target.value })
-                }
-              />
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">Inner Sheath (mm)</label>
-              <Input
-                className="col-span-7"
-                value={cablePhysicalParameters?.inner_sheath_mm ?? ""}
-                onChange={(e) =>
-                  setCablePhysicalParameters({ ...cablePhysicalParameters, inner_sheath_mm: e.target.value })
-                }
-              />
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">Outer Sheath (mm)</label>
-              <Input
-                className="col-span-7"
-                value={cablePhysicalParameters?.outer_sheath_mm ?? ""}
-                onChange={(e) =>
-                  setCablePhysicalParameters({ ...cablePhysicalParameters, outer_sheath_mm: e.target.value })
-                }
-              />
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">Cable Dia (mm)</label>
-              <Input
-                className="col-span-7"
-                value={cablePhysicalParameters?.cable_dia_mm ?? ""}
-                onChange={(e) =>
-                  setCablePhysicalParameters({ ...cablePhysicalParameters, cable_dia_mm: e.target.value })
-                }
-              />
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">Stripability/Rib Separation</label>
-              <div className="col-span-7">
-                <Select
-                  // defaultValue="OK"
-                  value={cablePhysicalParameters?.stripability_rib_separation}
-                  onValueChange={(value: OK_NOT_OK) =>
-                    setCablePhysicalParameters({
-                      ...cablePhysicalParameters,
-                      stripability_rib_separation: value,
-                    })
-                  }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {OK_NOT_OK.map((value, id) => (
-                        <SelectItem key={id} value={value}>
-                          {value}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">Visual Inspection</label>
-              <div className="col-span-7">
-                <Select
-                  // defaultValue="OK"
-                  value={cablePhysicalParameters?.visual_inspection}
-                  onValueChange={(value: OK_NOT_OK) =>
-                    setCablePhysicalParameters({
-                      ...cablePhysicalParameters,
-                      visual_inspection: value,
-                    })
-                  }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {OK_NOT_OK.map((value, id) => (
-                        <SelectItem key={id} value={value}>
-                          {value}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <div className="col-span-5 grid grid-cols-5 items-center gap-2">
-                <label className="col-span-3 font-medium text-foreground">WPT</label>
-                <div className="col-span-2">
-                  <Select
-                    // defaultValue="OK"
-                    value={cablePhysicalParameters?.wpt}
-                    onValueChange={(value: OK_NOT_OK) =>
-                      setCablePhysicalParameters({
-                        ...cablePhysicalParameters,
-                        wpt: value,
-                      })
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {OK_NOT_OK.map((value, id) => (
-                          <SelectItem key={id} value={value}>
-                            {value}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="col-span-5 grid grid-cols-5 items-center gap-2">
-                <label className="col-span-3 font-medium text-foreground">Drip</label>
-                <div className="col-span-2">
-                  <Select
-                    // defaultValue="OK"
-                    value={cablePhysicalParameters?.wpt_drip}
-                    onValueChange={(value: OK_NOT_OK) =>
-                      setCablePhysicalParameters({
-                        ...cablePhysicalParameters,
-                        wpt_drip: value,
-                      })
-                    }
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {OK_NOT_OK.map((value, id) => (
-                          <SelectItem key={id} value={value}>
-                            {value}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">Sheath Removal (R/LC)</label>
-              <div className="col-span-7">
-                <Select
-                  // defaultValue="OK"
-                  value={cablePhysicalParameters?.sheath_removal_r_lc}
-                  onValueChange={(value: OK_NOT_OK) =>
-                    setCablePhysicalParameters({
-                      ...cablePhysicalParameters,
-                      sheath_removal_r_lc: value,
-                    })
-                  }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {OK_NOT_OK.map((value, id) => (
-                        <SelectItem key={id} value={value}>
-                          {value}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">Tube ID/OD (nm)</label>
-              <Input
-                className="col-span-7"
-                value={cablePhysicalParameters?.tube_id_od_nm ?? ""}
-                onChange={(e) =>
-                  setCablePhysicalParameters({ ...cablePhysicalParameters, tube_id_od_nm: e.target.value })
-                }
-              />
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">FRP Dia (nm)</label>
-              <Input
-                className="col-span-7"
-                value={cablePhysicalParameters?.frp_dia_nm ?? ""}
-                onChange={(e) => setCablePhysicalParameters({ ...cablePhysicalParameters, frp_dia_nm: e.target.value })}
-              />
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">Fiber Seg of Ribbon</label>
-              <div className="col-span-7">
-                <Select
-                  // defaultValue="OK"
-                  value={cablePhysicalParameters?.fiber_seg_of_ribbon}
-                  onValueChange={(value: OK_NOT_OK) =>
-                    setCablePhysicalParameters({
-                      ...cablePhysicalParameters,
-                      fiber_seg_of_ribbon: value,
-                    })
-                  }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {OK_NOT_OK.map((value, id) => (
-                        <SelectItem key={id} value={value}>
-                          {value}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">Ribbon Print Qty</label>
-              <div className="col-span-7">
-                <Select
-                  // defaultValue="OK"
-                  value={cablePhysicalParameters?.ribbon_print_qty}
-                  onValueChange={(value: OK_NOT_OK) =>
-                    setCablePhysicalParameters({
-                      ...cablePhysicalParameters,
-                      ribbon_print_qty: value,
-                    })
-                  }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {OK_NOT_OK.map((value, id) => (
-                        <SelectItem key={id} value={value}>
-                          {value}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">Color of Fiber</label>
-              <div className="col-span-7">
-                <Select
-                  // defaultValue="OK"
-                  value={cablePhysicalParameters?.color_of_fiber}
-                  onValueChange={(value: OK_NOT_OK) =>
-                    setCablePhysicalParameters({
-                      ...cablePhysicalParameters,
-                      color_of_fiber: value,
-                    })
-                  }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {OK_NOT_OK.map((value, id) => (
-                        <SelectItem key={id} value={value}>
-                          {value}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">Vernier No.</label>
-              <div className="col-span-7">
-                <Select
-                  value={cablePhysicalParameters?.vernier_id?.toString()}
-                  onValueChange={(value: string) =>
-                    setCablePhysicalParameters({
-                      ...cablePhysicalParameters,
-                      vernier_id: value ? parseInt(value) : undefined,
-                    })
-                  }
-                  disabled={isVerniersPending}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select Vernier" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {verniers?.map((vernier, id) => (
-                        <SelectItem key={id} value={vernier.id.toString()}>
-                          {vernier.vernier_no}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">Ribbon Rub Test</label>
-              <div className="col-span-7">
-                <Select
-                  // defaultValue="OK"
-                  value={cablePhysicalParameters?.ribbon_rub_test}
-                  onValueChange={(value: OK_NOT_OK) =>
-                    setCablePhysicalParameters({
-                      ...cablePhysicalParameters,
-                      ribbon_rub_test: value,
-                    })
-                  }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {OK_NOT_OK.map((value, id) => (
-                        <SelectItem key={id} value={value}>
-                          {value}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">Ribbon Stiffness</label>
-              <div className="col-span-7">
-                <Select
-                  // defaultValue="OK"
-                  value={cablePhysicalParameters?.ribbon_stiffness}
-                  onValueChange={(value: OK_NOT_OK) =>
-                    setCablePhysicalParameters({
-                      ...cablePhysicalParameters,
-                      ribbon_stiffness: value,
-                    })
-                  }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {OK_NOT_OK.map((value, id) => (
-                        <SelectItem key={id} value={value}>
-                          {value}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">Ribbon Separation</label>
-              <div className="col-span-7">
-                <Select
-                  // defaultValue="OK"
-                  value={cablePhysicalParameters?.ribbon_separation}
-                  onValueChange={(value: OK_NOT_OK) =>
-                    setCablePhysicalParameters({
-                      ...cablePhysicalParameters,
-                      ribbon_separation: value,
-                    })
-                  }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {OK_NOT_OK.map((value, id) => (
-                        <SelectItem key={id} value={value}>
-                          {value}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-10 items-center gap-2">
-              <label className="col-span-3 font-medium text-foreground">Status</label>
-              <div className="col-span-7">
-                <Select
-                  // defaultValue="PASS"
-                  value={cablePhysicalParameters?.status}
-                  onValueChange={(value: "PENDING" | "PASS") =>
-                    setCablePhysicalParameters({
-                      ...cablePhysicalParameters,
-                      status: value,
-                    })
-                  }
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectItem value="PASS">PASS</SelectItem>
-                      <SelectItem value="FAIL">PENDING</SelectItem>
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 items-center gap-2">
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-2 font-medium text-foreground">Fiber</label>
+                  {selectedCableProfile?.wavelength_configs.map((config, id) => (
+                    <Input
+                      key={id}
+                      readOnly
+                      value={
+                        batchFiberTestingData?.batch_cable_profile.wavelength_testing.find(
+                          (e) => parseInt(e.ior_value_in_nm) === config.wavelength
+                        )?.fiber_value ?? ""
+                      }
+                      id={config.wavelength.toString()}
+                      className="col-span-2"
+                    />
+                  ))}
                   <Button
+                    onClick={handleStartTestingLengthAndIor}
                     disabled={
-                      isSaveBatchCablePhysicalParametersPending ||
+                      otdrStatus?.state !== "connected" ||
+                      !checkIfAllSelected ||
+                      runSkippyMetricsWithImage.isPending ||
                       isBatchFiberTestingDataLoading ||
-                      !batchCableProfileLinkId
+                      isSaveBatchCableProfileLinkPending ||
+                      isBatchFiberTestingDataLoading
                     }
-                    variant="default"
-                    className="col-span-1 h-8 w-full text-xs"
+                    className="col-span-2 h-8 w-full text-xs"
                   >
-                    Save Results <Save />
+                    Test <MonitorPlay data-icon="inline-end" />
                   </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Save test results?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      The results for batch {selectedBatch?.batch ?? "-"} will be saved with status{" "}
-                      {cablePhysicalParameters?.status === "PASS" ? "PASS" : "PENDING"}. Check the values before you
-                      continue.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction
-                      onClick={() =>
-                        saveBatchCablePhysicalParameters({
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+          <div className="col-span-5 flex flex-col gap-3">
+            <Card size="sm" className="flex-1">
+              <CardHeader>
+                <CardTitle>OTDR Losses Testing</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    value={testMode}
+                    aria-label="Test mode"
+                    onValueChange={(value) => {
+                      if (value) changeTestMode(value as TestMode)
+                    }}
+                  >
+                    <ToggleGroupItem value="AI">AI mode</ToggleGroupItem>
+                    <ToggleGroupItem value="MANUAL">Manual mode</ToggleGroupItem>
+                  </ToggleGroup>
+                  <span className="text-xs text-muted-foreground">
+                    {testMode === "AI"
+                      ? "The AI reads which fiber is under test."
+                      : selectedFiber
+                        ? `Next test is saved to fiber ${selectedFiber.fiber_number}.`
+                        : "Click a fiber in the table, then press Test."}
+                  </span>
+                </div>
+                <div className="flex gap-2">
+                  <div className="flex flex-1 flex-col gap-2">
+                    {import.meta.env.DEV && (
+                      <div className="flex flex-col gap-1">
+                        <label className="text-xs font-medium text-muted-foreground">
+                          Dev mode: attach image (no camera server), sent to the AI server compressed
+                        </label>
+                        <Input
+                          type="file"
+                          accept="image/*"
+                          className="h-8 text-xs"
+                          onChange={(e) => setDevTestImage(e.target.files?.[0] ?? null)}
+                        />
+                      </div>
+                    )}
+                    <Button
+                      onClick={handleStartTestingLosses}
+                      disabled={isLossTestDisabled}
+                      title="Shortcut: Space"
+                      className="h-8 w-full text-xs"
+                    >
+                      {runSkippyMetricsWithImage.isPending || runSkippyMetricsWithUploadedImage.isPending
+                        ? "Testing..."
+                        : testMode === "MANUAL" && selectedFiber
+                          ? `Test fiber ${selectedFiber.fiber_number}`
+                          : "Test"}{" "}
+                      <MonitorPlay data-icon="inline-end" />
+                    </Button>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!capturedImage}
+                    onClick={() => setIsImageOpen(true)}
+                    title={capturedImage ? "Captured photo: click to view full size" : "No photo captured yet"}
+                    aria-label="View the captured fiber photo"
+                    className="h-auto w-28 shrink-0 overflow-hidden p-0"
+                  >
+                    {capturedImage ? (
+                      <img src={capturedImage.previewUrl} alt="Captured fiber" className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="flex flex-col items-center gap-1 text-muted-foreground">
+                        <ImageIcon />
+                        No photo
+                      </span>
+                    )}
+                  </Button>
+                </div>
+                {testMode === "AI" && batchFiberTestingData && appliedGroupLabel && (
+                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    {appliedGroup.state === "locked" && <Lock className="size-3" />}
+                    {appliedGroup.state === "fresh" &&
+                      `The first test applies the group the AI reads (now showing ${appliedGroupLabel}).`}
+                    {appliedGroup.state === "locked" &&
+                      `Locked to ${appliedGroupLabel}: ${appliedGroup.tested} of ${appliedGroup.total} fibers tested. The group can change once all are tested.`}
+                    {appliedGroup.state === "complete" &&
+                      `All ${appliedGroup.total} fibers in ${appliedGroupLabel} are tested. The next test can switch group.`}
+                  </p>
+                )}
+                {(isBatchFiberTestingDataLoading || isOpeningSession) && (
+                  <Loader2 className="m-auto size-5 animate-spin" />
+                )}
+
+                {selectedFiltersFiberTestingData && !isOpeningSession && !isBatchFiberTestingDataLoading && (
+                  <>
+                    <div className="grid grid-cols-1 gap-2">
+                      <div className="pb-1">
+                        <ToggleGroup
+                          type="single"
+                          value={selectedFilters.attribute1_value}
+                          defaultValue={uniqueAttribute1_values?.[0]}
+                          className="flex-wrap"
+                          onValueChange={(value) => {
+                            if (!value) {
+                              return
+                            }
+                            setSelectedFilters((prev) => ({ ...prev, attribute1_value: value }))
+                          }}
+                        >
+                          {uniqueAttribute1_values?.map((value, id) => (
+                            <ToggleGroupItem variant={"outline"} key={id} value={value} aria-label={`Toggle ${value}`}>
+                              {value}
+                            </ToggleGroupItem>
+                          ))}
+                        </ToggleGroup>
+                      </div>
+                      <Separator />
+                      {selectedCableProfile?.colorProfile.cable_type != "FLAT_RIBBON" && (
+                        <div className="pb-1">
+                          <ToggleGroup
+                            type="single"
+                            className="flex-wrap"
+                            value={selectedFilters.attribute2_value}
+                            defaultValue={uniqueAttribute2_values?.[0]}
+                            onValueChange={(value) => {
+                              if (!value) {
+                                return
+                              }
+                              setSelectedFilters((prev) => ({ ...prev, attribute2_value: value }))
+                            }}
+                          >
+                            {uniqueAttribute2_values?.map((value, id) => (
+                              <ToggleGroupItem
+                                variant={"outline"}
+                                key={id}
+                                value={value}
+                                aria-label={`Toggle ${value}`}
+                              >
+                                {value}
+                              </ToggleGroupItem>
+                            ))}
+                          </ToggleGroup>
+                        </div>
+                      )}
+                    </div>
+                    <div className="max-h-148 overflow-x-auto rounded-lg border">
+                      <Table className="border text-xs">
+                        <TableHeader>
+                          <TableRow className="sticky top-0 bg-muted hover:bg-muted">
+                            {selectedFiltersFiberTestingData?.headers.map((header) => {
+                              const range = wavelengthLimitLabel(header.key)
+                              return (
+                                <TableHead
+                                  className={cn("px-2 py-1 text-xs", range ? "h-auto" : "h-7")}
+                                  key={header.key}
+                                >
+                                  {header.label}
+                                  {range && <div className="font-normal text-muted-foreground">{range}</div>}
+                                </TableHead>
+                              )
+                            })}
+                            {testMode === "MANUAL" && (
+                              <TableHead className="h-7 px-2 py-1 text-xs">
+                                <span className="sr-only">Edit readings</span>
+                              </TableHead>
+                            )}
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {selectedFiltersFiberTestingData?.rows.map((row, i) => (
+                            <TableRow
+                              key={i}
+                              ref={row.id === lastTestedFiberId ? lastTestedRowRef : undefined}
+                              onClick={testMode === "MANUAL" ? () => setSelectedFiberId(row.id) : undefined}
+                              aria-selected={testMode === "MANUAL" ? row.id === selectedFiberId : undefined}
+                              className={cn(
+                                i % 2 === 0 && "bg-muted/40",
+                                row.id === lastTestedFiberId &&
+                                  "bg-success/10 outline-2 -outline-offset-1 outline-success",
+                                testMode === "MANUAL" && "cursor-pointer",
+                                testMode === "MANUAL" &&
+                                  row.id === selectedFiberId &&
+                                  "bg-primary/15 outline-2 -outline-offset-1 outline-primary"
+                              )}
+                            >
+                              <TableCell className="h-6 px-2 py-1 text-xs font-medium">
+                                {row.fiber_number}
+                                {row.id === lastTestedFiberId && (
+                                  <Badge variant="success" className="ml-1.5 h-4 px-1 text-[9px] leading-none">
+                                    Latest
+                                  </Badge>
+                                )}
+                              </TableCell>
+
+                              <TableCell className="h-6 px-2 py-1 text-xs">{row.attribute1_value}</TableCell>
+
+                              <TableCell className="h-6 px-2 py-1 text-xs">{row.attribute2_value}</TableCell>
+
+                              {row?.attribute3_value && (
+                                <TableCell className="h-6 px-2 py-1 text-xs">{row?.attribute3_value}</TableCell>
+                              )}
+
+                              {row.fiber_wavelengths.map((wavelength, id) => {
+                                const status = readingStatus(wavelength, lossLimits)
+                                return (
+                                  <TableCell className="h-6 px-2 py-1 text-xs" key={id}>
+                                    <Input
+                                      readOnly
+                                      aria-label={`${wavelength.wavelength_nm} nm loss, ${status.replace("_", " ")}`}
+                                      className={cn(
+                                        "h-6 px-2 py-1 text-xs",
+                                        status === "in_range" &&
+                                          "border-success/60 bg-success/10 font-medium text-success",
+                                        status === "out_of_range" &&
+                                          "border-destructive/60 bg-destructive/10 font-medium text-destructive"
+                                      )}
+                                      value={wavelength.measured_value}
+                                    />
+                                  </TableCell>
+                                )
+                              })}
+                              <TableCell className="h-6 px-2 py-1 text-xs">{row.testing_counter}</TableCell>
+                              {testMode === "MANUAL" && (
+                                <TableCell className="h-6 px-2 py-1 text-xs">
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-xs"
+                                    aria-label={`Edit the readings of fiber ${row.fiber_number}`}
+                                    title="Edit readings"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      openFiberEdit(row)
+                                    }}
+                                  >
+                                    <Pencil />
+                                  </Button>
+                                </TableCell>
+                              )}
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </>
+                )}
+                {cableProfile && (
+                  <>
+                    <div className="grid grid-cols-7 items-center gap-2">
+                      <label className="col-span-1" />
+                      <label className="col-span-1 font-medium text-foreground">Tube ID</label>
+                      <label className="col-span-1 font-medium text-foreground">Tube OD</label>
+                      <label className="col-span-1 font-medium text-foreground">FRP</label>
+                      <label className="col-span-1 font-medium text-foreground">Inner</label>
+                      <label className="col-span-1 font-medium text-foreground">Outer</label>
+                      <label className="col-span-1 font-medium text-foreground">Cable Dia</label>
+                    </div>
+                    <div className="grid grid-cols-7 items-center gap-2">
+                      <label className="col-span-1 font-medium text-foreground">(Min)</label>
+                      <Input
+                        readOnly
+                        className="col-span-1"
+                        value={
+                          batchFiberTestingData?.colorProfile.physical_dimensions[0].find((d) => d.key === "ID")
+                            ?.value ?? ""
+                        }
+                      />
+                      <Input
+                        readOnly
+                        className="col-span-1"
+                        value={
+                          batchFiberTestingData?.colorProfile.physical_dimensions[0].find((d) => d.key === "OD")
+                            ?.value ?? ""
+                        }
+                      />
+                      <Input
+                        readOnly
+                        className="col-span-1"
+                        value={
+                          batchFiberTestingData?.colorProfile.physical_dimensions[0].find((d) => d.key === "FRP")
+                            ?.value ?? ""
+                        }
+                      />
+                      <Input
+                        readOnly
+                        className="col-span-1"
+                        value={
+                          batchFiberTestingData?.colorProfile.physical_dimensions[0].find((d) => d.key === "Inner")
+                            ?.value ?? ""
+                        }
+                      />
+                      <Input
+                        readOnly
+                        className="col-span-1"
+                        value={
+                          batchFiberTestingData?.colorProfile.physical_dimensions[0].find((d) => d.key === "Outer")
+                            ?.value ?? ""
+                        }
+                      />
+                      <Input
+                        readOnly
+                        className="col-span-1"
+                        value={
+                          batchFiberTestingData?.colorProfile.physical_dimensions[0].find((d) => d.key === "Cable dia")
+                            ?.value ?? ""
+                        }
+                      />
+                    </div>
+                    <div className="grid grid-cols-7 items-center gap-2">
+                      <label className="col-span-1 font-medium text-foreground">(Max)</label>
+                      <Input
+                        readOnly
+                        className="col-span-1"
+                        value={
+                          batchFiberTestingData?.colorProfile.physical_dimensions[1].find((d) => d.key === "ID")
+                            ?.value ?? ""
+                        }
+                      />
+                      <Input
+                        readOnly
+                        className="col-span-1"
+                        value={
+                          batchFiberTestingData?.colorProfile.physical_dimensions[1].find((d) => d.key === "OD")
+                            ?.value ?? ""
+                        }
+                      />
+                      <Input
+                        readOnly
+                        className="col-span-1"
+                        value={
+                          batchFiberTestingData?.colorProfile.physical_dimensions[1].find((d) => d.key === "FRP")
+                            ?.value ?? ""
+                        }
+                      />
+                      <Input
+                        readOnly
+                        className="col-span-1"
+                        value={
+                          batchFiberTestingData?.colorProfile.physical_dimensions[1].find((d) => d.key === "Inner")
+                            ?.value ?? ""
+                        }
+                      />
+                      <Input
+                        readOnly
+                        className="col-span-1"
+                        value={
+                          batchFiberTestingData?.colorProfile.physical_dimensions[1].find((d) => d.key === "Outer")
+                            ?.value ?? ""
+                        }
+                      />
+                      <Input
+                        readOnly
+                        className="col-span-1"
+                        value={
+                          batchFiberTestingData?.colorProfile.physical_dimensions[1].find((d) => d.key === "Cable dia")
+                            ?.value ?? ""
+                        }
+                      />
+                    </div>
+                    <div className="grid grid-cols-7 items-center gap-2">
+                      <label className="col-span-1 font-medium text-foreground">Remarks</label>
+                      <Input
+                        className="col-span-6 w-full"
+                        placeholder="OTDR Test Remarks"
+                        value={cablePhysicalParameters?.remark}
+                        onChange={(e) =>
+                          setCablePhysicalParameters({ ...cablePhysicalParameters, remark: e.target.value })
+                        }
+                      />
+                    </div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+          <div className="col-span-3 flex flex-col gap-3">
+            <Card size="sm" className="flex-1">
+              <CardHeader>
+                <CardTitle>Physical Parameters</CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-2">
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">IEM</label>
+                  <Input
+                    className="col-span-7"
+                    value={cablePhysicalParameters?.iem ?? ""}
+                    onChange={(e) => setCablePhysicalParameters({ ...cablePhysicalParameters, iem: e.target.value })}
+                  />
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">OEM/Length of SFG (m)</label>
+                  <Input
+                    className="col-span-7"
+                    value={cablePhysicalParameters?.oem_length_of_sfg_m ?? ""}
+                    onChange={(e) =>
+                      setCablePhysicalParameters({ ...cablePhysicalParameters, oem_length_of_sfg_m: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">Inner Sheath (mm)</label>
+                  <Input
+                    className="col-span-7"
+                    value={cablePhysicalParameters?.inner_sheath_mm ?? ""}
+                    onChange={(e) =>
+                      setCablePhysicalParameters({ ...cablePhysicalParameters, inner_sheath_mm: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">Outer Sheath (mm)</label>
+                  <Input
+                    className="col-span-7"
+                    value={cablePhysicalParameters?.outer_sheath_mm ?? ""}
+                    onChange={(e) =>
+                      setCablePhysicalParameters({ ...cablePhysicalParameters, outer_sheath_mm: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">Cable Dia (mm)</label>
+                  <Input
+                    className="col-span-7"
+                    value={cablePhysicalParameters?.cable_dia_mm ?? ""}
+                    onChange={(e) =>
+                      setCablePhysicalParameters({ ...cablePhysicalParameters, cable_dia_mm: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">Stripability/Rib Separation</label>
+                  <div className="col-span-7">
+                    <Select
+                      // defaultValue="OK"
+                      value={cablePhysicalParameters?.stripability_rib_separation}
+                      onValueChange={(value: OK_NOT_OK) =>
+                        setCablePhysicalParameters({
                           ...cablePhysicalParameters,
-                          batch_cable_profile_id: batchCableProfileLinkId,
+                          stripability_rib_separation: value,
                         })
                       }
                     >
-                      Save
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-              <Button
-                variant="secondary"
-                onClick={handlePrintSticker}
-                disabled={!selectedBatch || isPrintingSticker}
-                className="col-span-1 h-8 w-full text-xs"
-              >
-                Print Sticker {isPrintingSticker ? <Loader2 className="animate-spin" /> : <Printer />}
-              </Button>
-            </div>
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {OK_NOT_OK.map((value, id) => (
+                            <SelectItem key={id} value={value}>
+                              {value}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">Visual Inspection</label>
+                  <div className="col-span-7">
+                    <Select
+                      // defaultValue="OK"
+                      value={cablePhysicalParameters?.visual_inspection}
+                      onValueChange={(value: OK_NOT_OK) =>
+                        setCablePhysicalParameters({
+                          ...cablePhysicalParameters,
+                          visual_inspection: value,
+                        })
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {OK_NOT_OK.map((value, id) => (
+                            <SelectItem key={id} value={value}>
+                              {value}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <div className="col-span-5 grid grid-cols-5 items-center gap-2">
+                    <label className="col-span-3 font-medium text-foreground">WPT</label>
+                    <div className="col-span-2">
+                      <Select
+                        // defaultValue="OK"
+                        value={cablePhysicalParameters?.wpt}
+                        onValueChange={(value: OK_NOT_OK) =>
+                          setCablePhysicalParameters({
+                            ...cablePhysicalParameters,
+                            wpt: value,
+                          })
+                        }
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            {OK_NOT_OK.map((value, id) => (
+                              <SelectItem key={id} value={value}>
+                                {value}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <div className="col-span-5 grid grid-cols-5 items-center gap-2">
+                    <label className="col-span-3 font-medium text-foreground">Drip</label>
+                    <div className="col-span-2">
+                      <Select
+                        // defaultValue="OK"
+                        value={cablePhysicalParameters?.wpt_drip}
+                        onValueChange={(value: OK_NOT_OK) =>
+                          setCablePhysicalParameters({
+                            ...cablePhysicalParameters,
+                            wpt_drip: value,
+                          })
+                        }
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            {OK_NOT_OK.map((value, id) => (
+                              <SelectItem key={id} value={value}>
+                                {value}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">Sheath Removal (R/LC)</label>
+                  <div className="col-span-7">
+                    <Select
+                      // defaultValue="OK"
+                      value={cablePhysicalParameters?.sheath_removal_r_lc}
+                      onValueChange={(value: OK_NOT_OK) =>
+                        setCablePhysicalParameters({
+                          ...cablePhysicalParameters,
+                          sheath_removal_r_lc: value,
+                        })
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {OK_NOT_OK.map((value, id) => (
+                            <SelectItem key={id} value={value}>
+                              {value}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">Tube ID/OD (nm)</label>
+                  <Input
+                    className="col-span-7"
+                    value={cablePhysicalParameters?.tube_id_od_nm ?? ""}
+                    onChange={(e) =>
+                      setCablePhysicalParameters({ ...cablePhysicalParameters, tube_id_od_nm: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">FRP Dia (nm)</label>
+                  <Input
+                    className="col-span-7"
+                    value={cablePhysicalParameters?.frp_dia_nm ?? ""}
+                    onChange={(e) =>
+                      setCablePhysicalParameters({ ...cablePhysicalParameters, frp_dia_nm: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">Fiber Seg of Ribbon</label>
+                  <div className="col-span-7">
+                    <Select
+                      // defaultValue="OK"
+                      value={cablePhysicalParameters?.fiber_seg_of_ribbon}
+                      onValueChange={(value: OK_NOT_OK) =>
+                        setCablePhysicalParameters({
+                          ...cablePhysicalParameters,
+                          fiber_seg_of_ribbon: value,
+                        })
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {OK_NOT_OK.map((value, id) => (
+                            <SelectItem key={id} value={value}>
+                              {value}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">Ribbon Print Qty</label>
+                  <div className="col-span-7">
+                    <Select
+                      // defaultValue="OK"
+                      value={cablePhysicalParameters?.ribbon_print_qty}
+                      onValueChange={(value: OK_NOT_OK) =>
+                        setCablePhysicalParameters({
+                          ...cablePhysicalParameters,
+                          ribbon_print_qty: value,
+                        })
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {OK_NOT_OK.map((value, id) => (
+                            <SelectItem key={id} value={value}>
+                              {value}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">Color of Fiber</label>
+                  <div className="col-span-7">
+                    <Select
+                      // defaultValue="OK"
+                      value={cablePhysicalParameters?.color_of_fiber}
+                      onValueChange={(value: OK_NOT_OK) =>
+                        setCablePhysicalParameters({
+                          ...cablePhysicalParameters,
+                          color_of_fiber: value,
+                        })
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {OK_NOT_OK.map((value, id) => (
+                            <SelectItem key={id} value={value}>
+                              {value}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">Vernier No.</label>
+                  <div className="col-span-7">
+                    <Select
+                      value={cablePhysicalParameters?.vernier_id?.toString()}
+                      onValueChange={(value: string) =>
+                        setCablePhysicalParameters({
+                          ...cablePhysicalParameters,
+                          vernier_id: value ? parseInt(value) : undefined,
+                        })
+                      }
+                      disabled={isVerniersPending}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select Vernier" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {verniers?.map((vernier, id) => (
+                            <SelectItem key={id} value={vernier.id.toString()}>
+                              {vernier.vernier_no}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">Ribbon Rub Test</label>
+                  <div className="col-span-7">
+                    <Select
+                      // defaultValue="OK"
+                      value={cablePhysicalParameters?.ribbon_rub_test}
+                      onValueChange={(value: OK_NOT_OK) =>
+                        setCablePhysicalParameters({
+                          ...cablePhysicalParameters,
+                          ribbon_rub_test: value,
+                        })
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {OK_NOT_OK.map((value, id) => (
+                            <SelectItem key={id} value={value}>
+                              {value}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">Ribbon Stiffness</label>
+                  <div className="col-span-7">
+                    <Select
+                      // defaultValue="OK"
+                      value={cablePhysicalParameters?.ribbon_stiffness}
+                      onValueChange={(value: OK_NOT_OK) =>
+                        setCablePhysicalParameters({
+                          ...cablePhysicalParameters,
+                          ribbon_stiffness: value,
+                        })
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {OK_NOT_OK.map((value, id) => (
+                            <SelectItem key={id} value={value}>
+                              {value}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">Ribbon Separation</label>
+                  <div className="col-span-7">
+                    <Select
+                      // defaultValue="OK"
+                      value={cablePhysicalParameters?.ribbon_separation}
+                      onValueChange={(value: OK_NOT_OK) =>
+                        setCablePhysicalParameters({
+                          ...cablePhysicalParameters,
+                          ribbon_separation: value,
+                        })
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {OK_NOT_OK.map((value, id) => (
+                            <SelectItem key={id} value={value}>
+                              {value}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-10 items-center gap-2">
+                  <label className="col-span-3 font-medium text-foreground">Status</label>
+                  <div className="col-span-7">
+                    <Select
+                      // defaultValue="PASS"
+                      value={cablePhysicalParameters?.status}
+                      onValueChange={(value: "PENDING" | "PASS") =>
+                        setCablePhysicalParameters({
+                          ...cablePhysicalParameters,
+                          status: value,
+                        })
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem value="PASS">PASS</SelectItem>
+                          <SelectItem value="FAIL">PENDING</SelectItem>
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 items-center gap-2">
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button
+                        disabled={
+                          isSaveBatchCablePhysicalParametersPending ||
+                          isBatchFiberTestingDataLoading ||
+                          !batchCableProfileLinkId
+                        }
+                        variant="default"
+                        className="col-span-1 h-8 w-full text-xs"
+                      >
+                        Save Results <Save data-icon="inline-end" />
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Save test results?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          The results for batch {selectedBatch?.batch ?? "-"} will be saved with status{" "}
+                          {cablePhysicalParameters?.status === "PASS" ? "PASS" : "PENDING"}. Check the values before you
+                          continue.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                          onClick={() =>
+                            saveBatchCablePhysicalParameters({
+                              ...cablePhysicalParameters,
+                              batch_cable_profile_id: batchCableProfileLinkId,
+                            })
+                          }
+                        >
+                          Save
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                  <Button
+                    variant="secondary"
+                    onClick={handlePrintSticker}
+                    disabled={!selectedBatch || isPrintingSticker}
+                    className="col-span-1 h-8 w-full text-xs"
+                  >
+                    Print Sticker{" "}
+                    {isPrintingSticker ? (
+                      <Loader2 className="animate-spin" data-icon="inline-end" />
+                    ) : (
+                      <Printer data-icon="inline-end" />
+                    )}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
           </div>
-        </Card>
+        </div>
       </div>
 
       <AlertDialog

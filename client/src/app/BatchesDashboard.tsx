@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { format } from "date-fns"
-import { CheckCircle2, Clock3, Hand, LoaderCircle, Play, Plus, Search } from "lucide-react"
+import { CheckCircle2, Clock3, Hand, LoaderCircle, Play, Plus, Search, type LucideIcon } from "lucide-react"
 
 import {
   AlertDialog,
@@ -15,7 +15,8 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { AppHeader, PageHeader, UserInfo } from "@/components/app-header"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useMe } from "@/hooks/use-auth"
@@ -25,10 +26,38 @@ import Notify from "@/lib/notification"
 import type { Batch } from "@/lib/types/cable"
 
 const SESSION_STATUS = {
-  0: { label: "Pending", variant: "outline" },
-  1: { label: "In Progress", variant: "secondary" },
-  2: { label: "Completed", variant: "default" },
+  0: { label: "Pending", variant: "warning" },
+  1: { label: "In Progress", variant: "info" },
+  2: { label: "Completed", variant: "success" },
 } as const
+
+/** A stat card: small label and icon on top, the big value, and one helper line. */
+function KpiCard({
+  label,
+  icon: Icon,
+  value,
+  helper,
+}: {
+  label: string
+  icon: LucideIcon
+  value: number | undefined
+  helper: string
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardDescription>{label}</CardDescription>
+        <CardAction>
+          <Icon className="size-4 text-muted-foreground" />
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-1">
+        <div className="text-3xl leading-none font-semibold tabular-nums">{value}</div>
+        <p className="text-xs text-muted-foreground">{helper}</p>
+      </CardContent>
+    </Card>
+  )
+}
 
 type BatchSetup = {
   sfgStage?: string | null
@@ -67,75 +96,54 @@ export default function BatchesDashboard() {
   if (isStatsLoading || isBatchesLoading || isUserLoading) {
     return (
       <div className="flex h-screen items-center justify-center">
-        <LoaderCircle className="h-10 w-10 animate-spin" />
+        <LoaderCircle className="size-8 animate-spin text-muted-foreground" />
       </div>
     )
   }
 
+  const userName = [currentUser?.first_name, currentUser?.last_name].filter(Boolean).join(" ")
+
   return (
-    <div className="flex flex-1 flex-col">
+    <div className="flex min-h-svh flex-col">
+      <AppHeader crumbs={[{ label: "Dashboard" }]}>
+        <UserInfo name={userName} role={currentUser?.userRole.role} />
+      </AppHeader>
       <div className="@container/main flex flex-1 flex-col">
         <div className="flex flex-col gap-6 p-6">
-          {/* welcome note */}
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold">
-                Hai{" "}
-                <span className="underline">
-                  {currentUser?.first_name} {currentUser?.last_name}
-                </span>
-                👋
-              </h1>
-              <Badge className="bg-green-600 text-xs">{currentUser?.userRole.role}</Badge>
-            </div>
-            {/* Opens a blank QA dashboard: typing a batch number there creates the batch. */}
-            <Button asChild>
-              <Link to="/qa-dashboard">
-                <Plus />
-                Start New Batch
-              </Link>
-            </Button>
-          </div>
+          <PageHeader
+            title="Dashboard"
+            description={`Welcome back${userName ? `, ${userName}` : ""}. Continue your open tests or pick up a new batch.`}
+            actions={
+              // Opens a blank QA dashboard: typing a batch number there creates the batch.
+              <Button asChild>
+                <Link to="/qa-dashboard">
+                  <Plus data-icon="inline-start" />
+                  Start New Batch
+                </Link>
+              </Button>
+            }
+          />
           {/* Stats */}
-          <div className="grid gap-6 md:grid-cols-3">
-            <Card className="border-yellow-200">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium">Pending</CardTitle>
-                <Clock3 className="h-5 w-5 text-yellow-500" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-4xl font-bold">{stats?.pending_count}</div>
-                <p className="mt-1 text-sm text-muted-foreground">Waiting to start</p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-blue-200">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium">In Progress</CardTitle>
-                <LoaderCircle className="h-5 w-5 text-blue-500" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-4xl font-bold">{stats?.in_progress_count}</div>
-                <p className="mt-1 text-sm text-muted-foreground">Currently processing</p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-green-200">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium">Completed</CardTitle>
-                <CheckCircle2 className="h-5 w-5 text-green-500" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-4xl font-bold">{stats?.completed_count}</div>
-                <p className="mt-1 text-sm text-muted-foreground">Successfully finished</p>
-              </CardContent>
-            </Card>
+          <div className="grid gap-4 md:grid-cols-3">
+            <KpiCard label="Pending" icon={Clock3} value={stats?.pending_count} helper="Waiting to start" />
+            <KpiCard
+              label="In Progress"
+              icon={LoaderCircle}
+              value={stats?.in_progress_count}
+              helper="Currently processing"
+            />
+            <KpiCard
+              label="Completed"
+              icon={CheckCircle2}
+              value={stats?.completed_count}
+              helper="Successfully finished"
+            />
           </div>
 
           {/* The tester's own batches that are still pending or in progress */}
           <Card>
             <CardHeader>
-              <CardTitle className="font-bold">My Tests</CardTitle>
+              <CardTitle>My Tests</CardTitle>
               <CardDescription>Batches you started or picked up that are still pending or in progress.</CardDescription>
             </CardHeader>
             <CardContent>
@@ -243,25 +251,24 @@ function AvailableBatches() {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-4">
-        <div className="flex flex-col gap-1.5">
-          <CardTitle className="font-bold">Available Batches</CardTitle>
-          <CardDescription>
-            New batches nobody has picked up yet{total ? ` (${total})` : ""}. Once you pick one up, only you can test
-            it.
-          </CardDescription>
-        </div>
-        <InputGroup className="max-w-xs">
-          <InputGroupAddon>
-            <Search />
-          </InputGroupAddon>
-          <InputGroupInput
-            placeholder="Search batch number..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="Search available batches"
-          />
-        </InputGroup>
+      <CardHeader>
+        <CardTitle>Available Batches</CardTitle>
+        <CardDescription>
+          New batches nobody has picked up yet{total ? ` (${total})` : ""}. Once you pick one up, only you can test it.
+        </CardDescription>
+        <CardAction>
+          <InputGroup className="w-64">
+            <InputGroupAddon>
+              <Search />
+            </InputGroupAddon>
+            <InputGroupInput
+              placeholder="Search batch number..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search available batches"
+            />
+          </InputGroup>
+        </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <Table>
